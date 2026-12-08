@@ -1,0 +1,6 @@
+blocking_functions = [
+    "local_config::legacy::qualified_call",
+    "legacy::unqualified_call",
+    "flush",
+]
+blocking_types = ["local_config::Port"]

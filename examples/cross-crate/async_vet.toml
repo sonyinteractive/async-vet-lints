@@ -1,0 +1,2 @@
+# Example workspace config for cross-crate summary propagation.
+summaries = true

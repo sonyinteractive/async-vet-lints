@@ -1,0 +1,35 @@
+error: Async context `uses_crate_qualified_function` directly calls blocking function `legacy::qualified_call`
+  --> $DIR/local_config.rs:21:5
+   |
+LL |     legacy::qualified_call();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: uses_crate_qualified_function -> legacy::qualified_call
+   = note: `#[deny(async_vet_may_block)]` on by default
+
+error: Async context `uses_module_qualified_function` directly calls blocking function `legacy::unqualified_call`
+  --> $DIR/local_config.rs:25:5
+   |
+LL |     legacy::unqualified_call();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: uses_module_qualified_function -> legacy::unqualified_call
+
+error: Async context `uses_last_segment_function` directly calls blocking function `legacy::flush`
+  --> $DIR/local_config.rs:29:5
+   |
+LL |     legacy::flush();
+   |     ^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: uses_last_segment_function -> legacy::flush
+
+error: Async context `uses_crate_qualified_type` directly calls blocking function `Port::read`
+  --> $DIR/local_config.rs:37:5
+   |
+LL |     port.read()
+   |     ^^^^^^^^^^^
+   |
+   = note: blocking site: uses_crate_qualified_type -> Port::read
+
+error: aborting due to 4 previous errors
+

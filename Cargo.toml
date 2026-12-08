@@ -1,0 +1,26 @@
+[package]
+name = "async-vet-lints"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[package.metadata.rust-analyzer]
+rustc_private = true
+
+[lib]
+crate-type = ["cdylib"]
+
+# Keep this crate out of the main workspace.
+[workspace]
+
+[dependencies]
+dylint_linting = "=6.3.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9"
+
+[dev-dependencies]
+pretty_assertions = "1"
+dylint_testing = "=6.3.0"
+tokio = { version = "1", features = ["process", "rt-multi-thread", "sync"] }

@@ -1,0 +1,1 @@
+blocking_funtions = ["std::fs::read_to_string"]

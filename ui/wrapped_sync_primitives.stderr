@@ -1,0 +1,63 @@
+error: Async context `locks_an_arc_mutex` directly calls blocking function `std::sync::Mutex::<T>::lock`
+  --> $DIR/wrapped_sync_primitives.rs:11:18
+   |
+LL |     let _guard = state.lock();
+   |                  ^^^^^^^^^^^^
+   |
+   = note: blocking site: locks_an_arc_mutex -> std::sync::Mutex::<T>::lock
+   = note: `#[deny(async_vet_may_block)]` on by default
+
+error: Async context `reads_an_arc_rwlock` directly calls blocking function `std::sync::RwLock::<T>::read`
+  --> $DIR/wrapped_sync_primitives.rs:15:18
+   |
+LL |     let _guard = state.read();
+   |                  ^^^^^^^^^^^^
+   |
+   = note: blocking site: reads_an_arc_rwlock -> std::sync::RwLock::<T>::read
+
+error: Async context `writes_an_arc_rwlock` directly calls blocking function `std::sync::RwLock::<T>::write`
+  --> $DIR/wrapped_sync_primitives.rs:19:18
+   |
+LL |     let _guard = state.write();
+   |                  ^^^^^^^^^^^^^
+   |
+   = note: blocking site: writes_an_arc_rwlock -> std::sync::RwLock::<T>::write
+
+error: Async context `locks_a_lazy_lock` directly calls blocking function `std::sync::Mutex::<T>::lock`
+  --> $DIR/wrapped_sync_primitives.rs:23:18
+   |
+LL |     let _guard = SHARED.lock();
+   |                  ^^^^^^^^^^^^^
+   |
+   = note: blocking site: locks_a_lazy_lock -> std::sync::Mutex::<T>::lock
+
+error: Async context `locks_with_an_associated_function_call` directly calls blocking function `std::sync::Mutex::<T>::lock`
+  --> $DIR/wrapped_sync_primitives.rs:27:18
+   |
+LL |     let _guard = Mutex::lock(state);
+   |                  ^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: locks_with_an_associated_function_call -> std::sync::Mutex::<T>::lock
+
+error: Async context `receives_from_a_boxed_receiver` directly calls blocking function `std::sync::mpsc::Receiver::<T>::recv`
+  --> $DIR/wrapped_sync_primitives.rs:31:18
+   |
+LL |     let _value = rx.recv();
+   |                  ^^^^^^^^^
+   |
+   = note: blocking site: receives_from_a_boxed_receiver -> std::sync::mpsc::Receiver::<T>::recv
+
+error: Async context `bumps_through_a_helper` transitively calls blocking function `std::sync::Mutex::<T>::lock`
+  --> $DIR/wrapped_sync_primitives.rs:38:35
+   |
+LL |   async fn bumps_through_a_helper() {
+   |  ___________________________________^
+LL | |     bump_shared_counter();
+LL | | }
+   | |_^
+   |
+   = note: call chain: bumps_through_a_helper -> bump_shared_counter -> std::sync::Mutex::<T>::lock
+   = note: blocking site: bump_shared_counter -> std::sync::Mutex::<T>::lock
+
+error: aborting due to 7 previous errors
+

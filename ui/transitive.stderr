@@ -1,0 +1,15 @@
+error: Async context `transitive_call` transitively calls blocking function `std::thread::sleep`
+  --> $DIR/transitive.rs:11:28
+   |
+LL |   async fn transitive_call() {
+   |  ____________________________^
+LL | |     middle_layer();
+LL | | }
+   | |_^
+   |
+   = note: call chain: transitive_call -> middle_layer -> blocking_leaf -> std::thread::sleep
+   = note: blocking site: blocking_leaf -> std::thread::sleep
+   = note: `#[deny(async_vet_may_block)]` on by default
+
+error: aborting due to 1 previous error
+

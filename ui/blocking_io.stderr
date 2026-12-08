@@ -1,0 +1,19 @@
+error: Async context `reads_from_a_file` directly calls blocking function `std::io::Read::read_to_end`
+  --> $DIR/blocking_io.rs:10:5
+   |
+LL |     file.read_to_end(&mut bytes).unwrap();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: reads_from_a_file -> std::io::Read::read_to_end
+   = note: `#[deny(async_vet_may_block)]` on by default
+
+error: Async context `reads_from_a_buffered_file` directly calls blocking function `std::io::BufRead::read_line`
+  --> $DIR/blocking_io.rs:15:5
+   |
+LL |     reader.read_line(&mut line).unwrap();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: reads_from_a_buffered_file -> std::io::BufRead::read_line
+
+error: aborting due to 2 previous errors
+

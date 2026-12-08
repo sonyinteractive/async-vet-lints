@@ -1,0 +1,9 @@
+[package]
+name = "async-vet-demo-crate-b"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+async-vet-demo-crate-a = { path = "../crate-a" }
+

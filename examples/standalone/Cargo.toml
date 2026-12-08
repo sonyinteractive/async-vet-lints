@@ -1,0 +1,11 @@
+[package]
+name = "async-vet-demo-project"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+tokio = { version = "1", features = ["rt", "macros"] }
+tempfile = "3"

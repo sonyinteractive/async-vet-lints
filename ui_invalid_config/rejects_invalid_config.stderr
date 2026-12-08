@@ -1,0 +1,9 @@
+error: failed to load async-vet configuration `$DIR/async_vet.toml`: TOML parse error at line 1, column 1
+         |
+       1 | blocking_funtions = ["std::fs::read_to_string"]
+         | ^^^^^^^^^^^^^^^^^
+       unknown field `blocking_funtions`, expected one of `blocking_functions`, `blocking_types`, `boundaries`, `unknown`, `summaries`, `summaries_dir`
+       
+
+error: aborting due to 1 previous error
+
