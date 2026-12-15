@@ -35,15 +35,15 @@ whole-program reachability or future-poll analysis.
 The supported toolchain is pinned in `rust-toolchain.toml`:
 
 ```bash
-rustup toolchain install nightly-2026-03-16 \
+rustup toolchain install nightly-2026-08-20 \
   --profile minimal \
   -c rustc-dev -c llvm-tools-preview -c rust-src
-rustup toolchain install 1.97.0 --profile minimal
+rustup toolchain install 1.98.0 --profile minimal
 CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=cc \
-  cargo +1.97.0 install cargo-dylint dylint-link --version 6.3.0 --locked
+  cargo +1.98.0 install cargo-dylint dylint-link --version 6.4.0 --locked
 ```
 
-Rust 1.97 is used to install the CLI; the lint library uses the pinned nightly toolchain.
+Rust 1.98 is used to install the CLI; the lint library uses the pinned nightly toolchain.
 
 ## Configuration
 
@@ -80,7 +80,7 @@ without one, run `cargo clean` once.
 From the target repo root:
 
 ```bash
-cargo +nightly-2026-03-16 dylint \
+cargo +nightly-2026-08-20 dylint \
   --path /path/to/async-vet-lints \
   --workspace -- --all-targets
 ```
@@ -89,7 +89,7 @@ The lint is deny-by-default. Use report-only mode during adoption:
 
 ```bash
 DYLINT_RUSTFLAGS="-W async_vet_may_block" \
-  cargo +nightly-2026-03-16 dylint \
+  cargo +nightly-2026-08-20 dylint \
     --path /path/to/async-vet-lints \
     --workspace -- --all-targets
 ```
@@ -97,7 +97,7 @@ DYLINT_RUSTFLAGS="-W async_vet_may_block" \
 The lint can also be fetched from Git:
 
 ```bash
-cargo +nightly-2026-03-16 dylint \
+cargo +nightly-2026-08-20 dylint \
   --git https://github.com/sonyinteractive/async-vet-lints.git \
   --pattern . \
   --workspace -- --all-targets

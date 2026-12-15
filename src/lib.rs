@@ -57,7 +57,7 @@ pub fn register_lints(sess: &rustc_session::Session, lint_store: &mut LintStore)
     }
 
     lint_store.register_lints(&[ASYNC_VET_MAY_BLOCK]);
-    lint_store.register_late_pass(|tcx| Box::new(AsyncVet::new(tcx)));
+    lint_store.register_late_lint_pass(Box::new(|tcx| Box::new(AsyncVet::new(tcx))));
 }
 
 impl AsyncVet {
