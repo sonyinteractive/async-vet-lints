@@ -111,7 +111,7 @@ build on `nightly-2026-08-20`. Tested on x86_64 Linux.
 ```bash
 cargo +nightly-2026-08-20 dylint \
   --git https://github.com/sonyinteractive/async-vet-lints --tag v0.2.0 --pattern . \
-  --workspace -- --all-targets
+  --workspace
 ```
 
 Or declare the library once in the workspace `Cargo.toml`:
@@ -124,8 +124,15 @@ libraries = [
 ```
 
 ```bash
-cargo +nightly-2026-08-20 dylint --all --workspace -- --all-targets
+cargo +nightly-2026-08-20 dylint --all --workspace
 ```
+
+This checks libraries and binaries. Add `-- --all-targets` to include tests, examples, and
+benchmarks.
+
+If your project denies warnings, for example with `warnings = "deny"` under `[lints.rust]`,
+findings fail the build. To see them as warnings instead, prefix either command with
+`DYLINT_RUSTFLAGS="--force-warn async_vet_may_block --force-warn async_vet_may_panic"`.
 
 **3. Check the setup.** The example crate in this repository reports 6 warnings:
 
