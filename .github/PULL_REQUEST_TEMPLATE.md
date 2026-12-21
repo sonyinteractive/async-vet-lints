@@ -17,4 +17,4 @@
 
 - [ ] I have read [CONTRIBUTING.md](https://github.com/sonyinteractive/async-vet-lints/blob/main/CONTRIBUTING.md).
 - [ ] I have signed the [SIE CLA](https://github.com/sonyinteractive/sie-ospo-cla).
-- [ ] I updated the documentation if needed.
+- [ ] I updated README.md and CHANGELOG.md if needed.

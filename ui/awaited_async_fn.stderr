@@ -1,0 +1,82 @@
+warning: Async context `blocking_async` directly calls blocking function `std::thread::sleep`
+  --> $DIR/awaited_async_fn.rs:6:5
+   |
+LL |     std::thread::sleep(std::time::Duration::from_millis(1));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: blocking_async -> std::thread::sleep
+   = note: `#[warn(async_vet_may_block)]` on by default
+
+warning: Async context `awaits_blocking_async` transitively calls blocking function `std::thread::sleep`
+  --> $DIR/awaited_async_fn.rs:10:5
+   |
+LL |     blocking_async().await;
+   |     ^^^^^^^^^^^^^^^^
+   |
+   = note: call chain: awaits_blocking_async -> blocking_async -> std::thread::sleep
+   = note: blocking site: blocking_async -> std::thread::sleep
+
+warning: Async context `awaits_two_levels` transitively calls blocking function `std::thread::sleep`
+  --> $DIR/awaited_async_fn.rs:14:5
+   |
+LL |     awaits_blocking_async().await;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: call chain: awaits_two_levels -> awaits_blocking_async -> blocking_async -> std::thread::sleep
+   = note: blocking site: blocking_async -> std::thread::sleep
+
+warning: Async context `awaits_stored_future` transitively calls blocking function `std::thread::sleep`
+  --> $DIR/awaited_async_fn.rs:18:18
+   |
+LL |     let future = blocking_async();
+   |                  ^^^^^^^^^^^^^^^^
+   |
+   = note: call chain: awaits_stored_future -> blocking_async -> std::thread::sleep
+   = note: blocking site: blocking_async -> std::thread::sleep
+
+warning: Async context `awaits_returned_future` transitively calls blocking function `std::thread::sleep`
+  --> $DIR/awaited_async_fn.rs:27:5
+   |
+LL |     returns_blocking_future().await;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: call chain: awaits_returned_future -> returns_blocking_future -> blocking_async -> std::thread::sleep
+   = note: blocking site: blocking_async -> std::thread::sleep
+
+warning: Async context `Worker::blocking_method` directly calls blocking function `std::thread::sleep`
+  --> $DIR/awaited_async_fn.rs:34:9
+   |
+LL |         std::thread::sleep(std::time::Duration::from_millis(1));
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: Worker::blocking_method -> std::thread::sleep
+
+warning: Async context `awaits_blocking_method` transitively calls blocking function `std::thread::sleep`
+  --> $DIR/awaited_async_fn.rs:39:5
+   |
+LL |     worker.blocking_method().await;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: call chain: awaits_blocking_method -> Worker::blocking_method -> std::thread::sleep
+   = note: blocking site: Worker::blocking_method -> std::thread::sleep
+
+warning: Async context `passes_future_to_local_tokio_spawn` transitively calls blocking function `std::thread::sleep`
+  --> $DIR/awaited_async_fn.rs:54:18
+   |
+LL |     tokio::spawn(blocking_async());
+   |                  ^^^^^^^^^^^^^^^^
+   |
+   = note: call chain: passes_future_to_local_tokio_spawn -> blocking_async -> std::thread::sleep
+   = note: blocking site: blocking_async -> std::thread::sleep
+
+warning: Async context `async block in passes_async_block_awaiting_blocking_async` transitively calls blocking function `std::thread::sleep`
+  --> $DIR/awaited_async_fn.rs:59:9
+   |
+LL |         blocking_async().await;
+   |         ^^^^^^^^^^^^^^^^
+   |
+   = note: call chain: async block in passes_async_block_awaiting_blocking_async -> blocking_async -> std::thread::sleep
+   = note: blocking site: blocking_async -> std::thread::sleep
+
+warning: 9 warnings emitted
+

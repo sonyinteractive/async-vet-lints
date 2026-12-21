@@ -1,0 +1,250 @@
+warning: Async context `calls_handle_block_on` transitively calls `tokio::runtime::Handle::block_on`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:13:5
+   |
+LL |     enter_current_runtime();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: call chain: calls_handle_block_on -> enter_current_runtime -> tokio::runtime::Handle::block_on
+   = note: panic site: enter_current_runtime -> tokio::runtime::Handle::block_on
+   = help: `.await` the future instead, or move this call off the async worker thread, such as into `tokio::task::spawn_blocking`
+   = note: `#[warn(async_vet_may_panic)]` on by default
+
+warning: Async context `calls_runtime_block_on` transitively calls `tokio::runtime::Runtime::block_on`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:21:5
+   |
+LL |     run_on(runtime);
+   |     ^^^^^^^^^^^^^^^
+   |
+   = note: call chain: calls_runtime_block_on -> run_on -> tokio::runtime::Runtime::block_on
+   = note: panic site: run_on -> tokio::runtime::Runtime::block_on
+   = help: `.await` the future instead, or move this call off the async worker thread, such as into `tokio::task::spawn_blocking`
+
+warning: Async context `calls_local_set_block_on` directly calls `tokio::task::LocalSet::block_on`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:25:5
+   |
+LL |     set.block_on(runtime, async {});
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: panic site: calls_local_set_block_on -> tokio::task::LocalSet::block_on
+   = help: `.await` the future instead, or move this call off the async worker thread, such as into `tokio::task::spawn_blocking`
+
+warning: Async context `uses_blocking_sync_methods` directly calls `tokio::sync::Mutex::<T>::blocking_lock`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:30:18
+   |
+LL |     let _guard = mutex.blocking_lock();
+   |                  ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: panic site: uses_blocking_sync_methods -> tokio::sync::Mutex::<T>::blocking_lock
+note: it also calls `tokio::sync::RwLock::<T>::blocking_read` here
+  --> $DIR/tokio_panics.rs:31:17
+   |
+LL |     let _read = lock.blocking_read();
+   |                 ^^^^^^^^^^^^^^^^^^^^
+note: it also calls `tokio::sync::RwLock::<T>::blocking_write` here
+  --> $DIR/tokio_panics.rs:32:18
+   |
+LL |     let _write = lock.blocking_write();
+   |                  ^^^^^^^^^^^^^^^^^^^^^
+   = note: 1 more distinct path is not shown
+   = help: use the async form of this method and `.await` it
+
+warning: Async context `uses_an_owned_lock` directly calls `tokio::sync::Mutex::<T>::blocking_lock_owned`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:37:18
+   |
+LL |     let _guard = mutex.blocking_lock_owned();
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: panic site: uses_an_owned_lock -> tokio::sync::Mutex::<T>::blocking_lock_owned
+   = help: use the async form of this method and `.await` it
+
+warning: Async context `uses_blocking_channels` directly calls `tokio::sync::mpsc::Sender::<T>::blocking_send`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:45:13
+   |
+LL |     let _ = tx.blocking_send(1);
+   |             ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: panic site: uses_blocking_channels -> tokio::sync::mpsc::Sender::<T>::blocking_send
+note: it also calls `tokio::sync::mpsc::Receiver::<T>::blocking_recv` here
+  --> $DIR/tokio_panics.rs:46:13
+   |
+LL |     let _ = rx.blocking_recv();
+   |             ^^^^^^^^^^^^^^^^^^
+note: it also calls `tokio::sync::mpsc::UnboundedReceiver::<T>::blocking_recv` here
+  --> $DIR/tokio_panics.rs:47:13
+   |
+LL |     let _ = unbounded.blocking_recv();
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: use the async form of this method and `.await` it
+
+warning: Async context `uses_blocking_receivers` directly calls `tokio::sync::oneshot::Receiver::<T>::blocking_recv`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:54:13
+   |
+LL |     let _ = once.blocking_recv();
+   |             ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: panic site: uses_blocking_receivers -> tokio::sync::oneshot::Receiver::<T>::blocking_recv
+note: it also calls `tokio::sync::broadcast::Receiver::<T>::blocking_recv` here
+  --> $DIR/tokio_panics.rs:55:13
+   |
+LL |     let _ = events.blocking_recv();
+   |             ^^^^^^^^^^^^^^^^^^^^^^
+   = help: use the async form of this method and `.await` it
+
+warning: Async context `waits_for_runtime_shutdown` transitively calls `tokio::runtime::Runtime::shutdown_timeout`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:63:5
+   |
+LL |     shut_down(runtime);
+   |     ^^^^^^^^^^^^^^^^^^
+   |
+   = note: call chain: waits_for_runtime_shutdown -> shut_down -> tokio::runtime::Runtime::shutdown_timeout
+   = note: panic site: shut_down -> tokio::runtime::Runtime::shutdown_timeout
+   = help: drop the runtime outside async code, or use `shutdown_background`
+
+warning: Async context `shuts_down_with_a_local_zero` directly calls `tokio::runtime::Runtime::shutdown_timeout`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:89:5
+   |
+LL |     runtime.shutdown_timeout(time::Duration::ZERO);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: panic site: shuts_down_with_a_local_zero -> tokio::runtime::Runtime::shutdown_timeout
+   = help: drop the runtime outside async code, or use `shutdown_background`
+
+warning: Async context `panics_when_polled` directly calls `tokio::sync::Mutex::<T>::blocking_lock`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:93:18
+   |
+LL |     let _guard = mutex.blocking_lock();
+   |                  ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: panic site: panics_when_polled -> tokio::sync::Mutex::<T>::blocking_lock
+   = help: use the async form of this method and `.await` it
+
+warning: Async context `blocks_and_panics` directly calls blocking function `std::thread::sleep`
+  --> $DIR/tokio_panics.rs:103:5
+   |
+LL |     std::thread::sleep(Duration::from_millis(1));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: blocks_and_panics -> std::thread::sleep
+   = note: `#[warn(async_vet_may_block)]` on by default
+
+warning: Async context `blocks_and_panics` transitively calls `tokio::runtime::Handle::block_on`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:104:5
+   |
+LL |     enter_current_runtime();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: call chain: blocks_and_panics -> enter_current_runtime -> tokio::runtime::Handle::block_on
+   = note: panic site: enter_current_runtime -> tokio::runtime::Handle::block_on
+   = help: `.await` the future instead, or move this call off the async worker thread, such as into `tokio::task::spawn_blocking`
+
+warning: Async context `blocks_on_with_a_runtime` directly calls `tokio::runtime::Runtime::block_on`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:156:9
+   |
+LL |         runtime.block_on(work());
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: panic site: blocks_on_with_a_runtime -> tokio::runtime::Runtime::block_on
+   = help: `.await` the future instead, or move this call off the async worker thread, such as into `tokio::task::spawn_blocking`
+
+warning: Async context `blocks_on_after_the_check` directly calls `tokio::runtime::Runtime::block_on`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:165:5
+   |
+LL |     runtime.block_on(work());
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: panic site: blocks_on_after_the_check -> tokio::runtime::Runtime::block_on
+   = help: `.await` the future instead, or move this call off the async worker thread, such as into `tokio::task::spawn_blocking`
+
+warning: Async context `blocks_on_after_an_await` directly calls `tokio::runtime::Runtime::block_on`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:172:9
+   |
+LL |         runtime.block_on(work());
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: panic site: blocks_on_after_an_await -> tokio::runtime::Runtime::block_on
+   = help: `.await` the future instead, or move this call off the async worker thread, such as into `tokio::task::spawn_blocking`
+
+warning: Async context `blocks_on_after_an_await_in_its_argument` directly calls `tokio::runtime::Runtime::block_on`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:178:9
+   |
+LL | /         runtime.block_on({
+LL | |             work().await;
+LL | |             work()
+LL | |         });
+   | |__________^
+   |
+   = note: panic site: blocks_on_after_an_await_in_its_argument -> tokio::runtime::Runtime::block_on
+   = help: `.await` the future instead, or move this call off the async worker thread, such as into `tokio::task::spawn_blocking`
+
+warning: Async context `blocks_on_after_an_await_in_the_guard` directly calls `tokio::runtime::Runtime::block_on`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:193:13
+   |
+LL |             runtime.block_on(work())
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: panic site: blocks_on_after_an_await_in_the_guard -> tokio::runtime::Runtime::block_on
+   = help: `.await` the future instead, or move this call off the async worker thread, such as into `tokio::task::spawn_blocking`
+
+warning: Async context `blocks_on_after_a_guard_falls_through` directly calls `tokio::runtime::Runtime::block_on`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:207:19
+   |
+LL |         Err(_) => runtime.block_on(work()),
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: panic site: blocks_on_after_a_guard_falls_through -> tokio::runtime::Runtime::block_on
+   = help: `.await` the future instead, or move this call off the async worker thread, such as into `tokio::task::spawn_blocking`
+
+warning: Async context `blocks_on_again_after_an_await` directly calls `tokio::runtime::Runtime::block_on`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:215:13
+   |
+LL |             runtime.block_on(work());
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: panic site: blocks_on_again_after_an_await -> tokio::runtime::Runtime::block_on
+   = help: `.await` the future instead, or move this call off the async worker thread, such as into `tokio::task::spawn_blocking`
+
+warning: Async context `blocks_on_through_a_helper` transitively calls `tokio::runtime::Runtime::block_on`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:224:9
+   |
+LL |         run_on(runtime);
+   |         ^^^^^^^^^^^^^^^
+   |
+   = note: call chain: blocks_on_through_a_helper -> run_on -> tokio::runtime::Runtime::block_on
+   = note: panic site: run_on -> tokio::runtime::Runtime::block_on
+   = help: `.await` the future instead, or move this call off the async worker thread, such as into `tokio::task::spawn_blocking`
+
+warning: Async context `async block in blocks_on_inside_the_runtime_it_starts` directly calls `tokio::runtime::Handle::block_on`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:232:13
+   |
+LL |             Handle::current().block_on(work());
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: panic site: async block in blocks_on_inside_the_runtime_it_starts -> tokio::runtime::Handle::block_on
+   = help: `.await` the future instead, or move this call off the async worker thread, such as into `tokio::task::spawn_blocking`
+
+warning: Async context `blocks_on_after_another_check` directly calls `tokio::runtime::Runtime::block_on`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:250:9
+   |
+LL |         runtime.block_on(work());
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: panic site: blocks_on_after_another_check -> tokio::runtime::Runtime::block_on
+   = help: `.await` the future instead, or move this call off the async worker thread, such as into `tokio::task::spawn_blocking`
+
+warning: Async context `async block in main` transitively calls `tokio::runtime::Handle::block_on`, which panics when it runs inside a Tokio runtime
+  --> $DIR/tokio_panics.rs:271:27
+   |
+LL |         Some("agents") => agents::run(),
+   |                           ^^^^^^^^^^^^^
+   |
+   = note: call chain: async block in main -> agents::run -> tokio::runtime::Handle::block_on
+   = note: panic site: agents::run -> tokio::runtime::Handle::block_on
+note: it also reaches `tokio::runtime::Runtime::block_on` from here: async block in main -> doctor::run -> tokio::runtime::Runtime::block_on
+  --> $DIR/tokio_panics.rs:272:27
+   |
+LL |         Some("doctor") => doctor::run(),
+   |                           ^^^^^^^^^^^^^
+   = help: `.await` the future instead, or move this call off the async worker thread, such as into `tokio::task::spawn_blocking`
+
+warning: 23 warnings emitted
+

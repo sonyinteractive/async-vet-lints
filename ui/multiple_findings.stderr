@@ -1,25 +1,27 @@
-error: Async context `first_finding_uses_the_earliest_site` directly calls blocking function `std::fs::read`
+warning: Async context `first_finding_uses_the_earliest_site` directly calls blocking function `std::fs::read`
   --> $DIR/multiple_findings.rs:4:21
    |
 LL |     let _contents = std::fs::read("first.toml");
    |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
    = note: blocking site: first_finding_uses_the_earliest_site -> std::fs::read
-   = note: `#[deny(async_vet_may_block)]` on by default
-
-error: Async context `second_finding_is_transitive` transitively calls blocking function `std::thread::sleep`
-  --> $DIR/multiple_findings.rs:12:41
+note: it also calls `std::thread::sleep` here
+  --> $DIR/multiple_findings.rs:5:5
    |
-LL |   async fn second_finding_is_transitive() {
-   |  _________________________________________^
-LL | |     blocking_helper();
-LL | | }
-   | |_^
+LL |     std::thread::sleep(std::time::Duration::from_millis(1));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: `#[warn(async_vet_may_block)]` on by default
+
+warning: Async context `second_finding_is_transitive` transitively calls blocking function `std::thread::sleep`
+  --> $DIR/multiple_findings.rs:13:5
+   |
+LL |     blocking_helper();
+   |     ^^^^^^^^^^^^^^^^^
    |
    = note: call chain: second_finding_is_transitive -> blocking_helper -> std::thread::sleep
    = note: blocking site: blocking_helper -> std::thread::sleep
 
-error: Async context `third_finding` directly calls blocking function `std::fs::metadata`
+warning: Async context `third_finding` directly calls blocking function `std::fs::metadata`
   --> $DIR/multiple_findings.rs:17:21
    |
 LL |     let _metadata = std::fs::metadata("third.toml");
@@ -27,18 +29,19 @@ LL |     let _metadata = std::fs::metadata("third.toml");
    |
    = note: blocking site: third_finding -> std::fs::metadata
 
-error: Async context `fourth_finding_uses_the_shortest_chain` transitively calls blocking function `std::fs::read`
-  --> $DIR/multiple_findings.rs:32:51
+warning: Async context `fourth_finding_uses_the_shortest_chain` transitively calls blocking function `std::fs::read`
+  --> $DIR/multiple_findings.rs:34:5
    |
-LL |   async fn fourth_finding_uses_the_shortest_chain() {
-   |  ___________________________________________________^
-LL | |     longer_path();
-LL | |     shorter_path();
-LL | | }
-   | |_^
+LL |     shorter_path();
+   |     ^^^^^^^^^^^^^^
    |
    = note: call chain: fourth_finding_uses_the_shortest_chain -> shorter_path -> std::fs::read
    = note: blocking site: shorter_path -> std::fs::read
+note: it also reaches `std::thread::sleep` from here: fourth_finding_uses_the_shortest_chain -> longer_path -> deep_blocking_leaf -> std::thread::sleep
+  --> $DIR/multiple_findings.rs:33:5
+   |
+LL |     longer_path();
+   |     ^^^^^^^^^^^^^
 
-error: aborting due to 4 previous errors
+warning: 4 warnings emitted
 

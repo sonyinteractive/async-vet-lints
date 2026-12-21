@@ -1,13 +1,13 @@
-error: Async context `collects_output` directly calls blocking function `std::process::Command::output`
+warning: Async context `collects_output` directly calls blocking function `std::process::Command::output`
   --> $DIR/blocking_process.rs:6:19
    |
 LL |     let _output = command.output();
    |                   ^^^^^^^^^^^^^^^^
    |
    = note: blocking site: collects_output -> std::process::Command::output
-   = note: `#[deny(async_vet_may_block)]` on by default
+   = note: `#[warn(async_vet_may_block)]` on by default
 
-error: Async context `waits_for_status` directly calls blocking function `std::process::Command::status`
+warning: Async context `waits_for_status` directly calls blocking function `std::process::Command::status`
   --> $DIR/blocking_process.rs:10:19
    |
 LL |     let _status = command.status();
@@ -15,7 +15,7 @@ LL |     let _status = command.status();
    |
    = note: blocking site: waits_for_status -> std::process::Command::status
 
-error: Async context `spawns_a_child` directly calls blocking function `std::process::Command::spawn`
+warning: Async context `spawns_a_child` directly calls blocking function `std::process::Command::spawn`
   --> $DIR/blocking_process.rs:14:18
    |
 LL |     let _child = command.spawn();
@@ -23,5 +23,5 @@ LL |     let _child = command.spawn();
    |
    = note: blocking site: spawns_a_child -> std::process::Command::spawn
 
-error: aborting due to 3 previous errors
+warning: 3 warnings emitted
 

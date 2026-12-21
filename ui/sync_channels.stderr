@@ -1,0 +1,11 @@
+warning: Async context `sends_on_a_bounded_channel` directly calls blocking function `std::sync::mpsc::SyncSender::<T>::send`
+  --> $DIR/sync_channels.rs:7:13
+   |
+LL |     let _ = tx.send(1);
+   |             ^^^^^^^^^^
+   |
+   = note: blocking site: sends_on_a_bounded_channel -> std::sync::mpsc::SyncSender::<T>::send
+   = note: `#[warn(async_vet_may_block)]` on by default
+
+warning: 1 warning emitted
+

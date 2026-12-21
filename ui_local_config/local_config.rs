@@ -37,4 +37,8 @@ async fn uses_crate_qualified_type(port: &Port) -> u8 {
     port.read()
 }
 
+async fn uses_a_lock_configured_as_blocking(mutex: &std::sync::Mutex<u8>) {
+    let _guard = mutex.lock();
+}
+
 fn main() {}

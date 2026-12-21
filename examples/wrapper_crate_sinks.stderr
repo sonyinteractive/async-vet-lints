@@ -1,0 +1,32 @@
+warning: Async context `reads_through_fs_err` directly calls blocking function `fs_err::read_to_string`
+  --> $DIR/wrapper_crate_sinks.rs:7:13
+   |
+LL |     let _ = fs_err::read_to_string("settings.toml");
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: reads_through_fs_err -> fs_err::read_to_string
+   = note: `#[warn(async_vet_may_block)]` on by default
+
+warning: Async context `writes_to_an_fs_err_file` directly calls blocking function `std::io::Write::write_all`
+  --> $DIR/wrapper_crate_sinks.rs:11:13
+   |
+LL |     let _ = file.write_all(b"{}");
+   |             ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: writes_to_an_fs_err_file -> std::io::Write::write_all
+
+warning: Async context `persists_a_temp_file` directly calls blocking function `tempfile::NamedTempFile::new`
+  --> $DIR/wrapper_crate_sinks.rs:20:16
+   |
+LL |     let file = tempfile::NamedTempFile::new().unwrap();
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: persists_a_temp_file -> tempfile::NamedTempFile::new
+note: it also calls `tempfile::NamedTempFile::<F>::persist` here
+  --> $DIR/wrapper_crate_sinks.rs:21:13
+   |
+LL |     let _ = file.persist("state.json");
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: 3 warnings emitted
+

@@ -1,0 +1,43 @@
+warning: Async context `receives_from_crossbeam` directly calls blocking function `crossbeam_channel::Receiver::<T>::recv`
+  --> $DIR/channel_sinks.rs:6:13
+   |
+LL |     let _ = rx.recv();
+   |             ^^^^^^^^^
+   |
+   = note: blocking site: receives_from_crossbeam -> crossbeam_channel::Receiver::<T>::recv
+   = note: `#[warn(async_vet_may_block)]` on by default
+
+warning: Async context `sends_to_crossbeam_with_a_timeout` directly calls blocking function `crossbeam_channel::Sender::<T>::send_timeout`
+  --> $DIR/channel_sinks.rs:10:13
+   |
+LL |     let _ = tx.send_timeout(1, Duration::from_millis(5));
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: sends_to_crossbeam_with_a_timeout -> crossbeam_channel::Sender::<T>::send_timeout
+
+warning: Async context `receives_from_flume_with_a_timeout` directly calls blocking function `flume::Receiver::<T>::recv_timeout`
+  --> $DIR/channel_sinks.rs:14:13
+   |
+LL |     let _ = rx.recv_timeout(Duration::from_millis(5));
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: receives_from_flume_with_a_timeout -> flume::Receiver::<T>::recv_timeout
+
+warning: Async context `runs_a_future_to_completion` directly calls blocking function `futures_executor::block_on`
+  --> $DIR/channel_sinks.rs:18:5
+   |
+LL |     futures_executor::block_on(async {});
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: runs_a_future_to_completion -> futures_executor::block_on
+
+warning: Async context `runs_a_future_through_an_alias` directly calls blocking function `futures_executor::block_on`
+  --> $DIR/channel_sinks.rs:25:5
+   |
+LL |     executor::block_on(async {});
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: runs_a_future_through_an_alias -> futures_executor::block_on
+
+warning: 5 warnings emitted
+

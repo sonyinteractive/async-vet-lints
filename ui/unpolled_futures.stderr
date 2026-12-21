@@ -1,0 +1,29 @@
+warning: Async context `blocking_async` directly calls blocking function `std::thread::sleep`
+  --> $DIR/unpolled_futures.rs:4:5
+   |
+LL |     std::thread::sleep(std::time::Duration::from_millis(1));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: blocking_async -> std::thread::sleep
+   = note: `#[warn(async_vet_may_block)]` on by default
+
+warning: Async context `awaits_a_bound_future` transitively calls blocking function `std::thread::sleep`
+  --> $DIR/unpolled_futures.rs:26:18
+   |
+LL |     let future = blocking_async();
+   |                  ^^^^^^^^^^^^^^^^
+   |
+   = note: call chain: awaits_a_bound_future -> blocking_async -> std::thread::sleep
+   = note: blocking site: blocking_async -> std::thread::sleep
+
+warning: Async context `awaits_a_bound_future_in_an_async_block` transitively calls blocking function `std::thread::sleep`
+  --> $DIR/unpolled_futures.rs:31:18
+   |
+LL |     let future = blocking_async();
+   |                  ^^^^^^^^^^^^^^^^
+   |
+   = note: call chain: awaits_a_bound_future_in_an_async_block -> blocking_async -> std::thread::sleep
+   = note: blocking site: blocking_async -> std::thread::sleep
+
+warning: 3 warnings emitted
+

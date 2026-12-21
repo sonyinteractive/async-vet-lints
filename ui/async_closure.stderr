@@ -1,11 +1,11 @@
-error: Async context `async closure in defines_a_blocking_async_closure` directly calls blocking function `std::thread::sleep`
+warning: Async context `async closure in defines_a_blocking_async_closure` directly calls blocking function `std::thread::sleep`
   --> $DIR/async_closure.rs:5:9
    |
 LL |         std::thread::sleep(std::time::Duration::from_millis(1));
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
    = note: blocking site: async closure in defines_a_blocking_async_closure -> std::thread::sleep
-   = note: `#[deny(async_vet_may_block)]` on by default
+   = note: `#[warn(async_vet_may_block)]` on by default
 
-error: aborting due to 1 previous error
+warning: 1 warning emitted
 

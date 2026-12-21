@@ -1,0 +1,85 @@
+warning: Async context `reads_in_a_called_closure` transitively calls blocking function `std::fs::read_to_string`
+  --> $DIR/immediately_called_closure.rs:6:21
+   |
+LL |     let _contents = (|| std::fs::read_to_string("settings.toml"))();
+   |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: call chain: reads_in_a_called_closure -> closure in reads_in_a_called_closure -> std::fs::read_to_string
+   = note: blocking site: closure in reads_in_a_called_closure -> std::fs::read_to_string
+   = note: `#[warn(async_vet_may_block)]` on by default
+
+warning: Async context `saves_through_a_helper` transitively calls blocking function `std::fs::write`
+  --> $DIR/immediately_called_closure.rs:17:13
+   |
+LL |     let _ = write_atomically();
+   |             ^^^^^^^^^^^^^^^^^^
+   |
+   = note: call chain: saves_through_a_helper -> write_atomically -> closure in write_atomically -> std::fs::write
+   = note: blocking site: closure in write_atomically -> std::fs::write
+note: it also reaches `std::fs::rename` from here: saves_through_a_helper -> write_atomically -> closure in write_atomically -> std::fs::rename
+  --> $DIR/immediately_called_closure.rs:17:13
+   |
+LL |     let _ = write_atomically();
+   |             ^^^^^^^^^^^^^^^^^^
+
+warning: Async context `reads_in_option_map` transitively calls blocking function `std::fs::read_to_string`
+  --> $DIR/immediately_called_closure.rs:22:21
+   |
+LL |     let _contents = path.map(|path| std::fs::read_to_string(path));
+   |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: call chain: reads_in_option_map -> closure in reads_in_option_map -> std::fs::read_to_string
+   = note: blocking site: closure in reads_in_option_map -> std::fs::read_to_string
+
+warning: Async context `opens_in_result_and_then` transitively calls blocking function `std::fs::File::open`
+  --> $DIR/immediately_called_closure.rs:26:17
+   |
+LL |     let _file = path.and_then(|path| std::fs::File::open(path));
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: call chain: opens_in_result_and_then -> closure in opens_in_result_and_then -> std::fs::File::open
+   = note: blocking site: closure in opens_in_result_and_then -> std::fs::File::open
+
+warning: Async context `reads_in_filter_map` transitively calls blocking function `std::fs::read`
+  --> $DIR/immediately_called_closure.rs:31:35
+   |
+LL |       let _contents: Vec<Vec<u8>> = paths
+   |  ___________________________________^
+LL | |         .iter()
+LL | |         .filter_map(|path| std::fs::read(path).ok())
+   | |____________________________________________________^
+   |
+   = note: call chain: reads_in_filter_map -> closure in reads_in_filter_map -> std::fs::read
+   = note: blocking site: closure in reads_in_filter_map -> std::fs::read
+
+warning: Async context `reads_in_a_for_loop` transitively calls blocking function `std::fs::read`
+  --> $DIR/immediately_called_closure.rs:38:22
+   |
+LL |     for _contents in paths.iter().map(|path| std::fs::read(path)) {}
+   |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: call chain: reads_in_a_for_loop -> closure in reads_in_a_for_loop -> std::fs::read
+   = note: blocking site: closure in reads_in_a_for_loop -> std::fs::read
+
+warning: Async context `reads_through_enumerate` transitively calls blocking function `std::fs::read`
+  --> $DIR/immediately_called_closure.rs:42:18
+   |
+LL |       let _count = paths
+   |  __________________^
+LL | |         .iter()
+LL | |         .map(|path| std::fs::read(path))
+   | |________________________________________^
+   |
+   = note: call chain: reads_through_enumerate -> closure in reads_through_enumerate -> std::fs::read
+   = note: blocking site: closure in reads_through_enumerate -> std::fs::read
+
+warning: Async context `async closure in calls_an_async_closure` directly calls blocking function `std::thread::sleep`
+  --> $DIR/immediately_called_closure.rs:75:29
+   |
+LL |     let _future = (async || std::thread::sleep(std::time::Duration::from_millis(1)))();
+   |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: async closure in calls_an_async_closure -> std::thread::sleep
+
+warning: 8 warnings emitted
+
