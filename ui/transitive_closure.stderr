@@ -1,17 +1,14 @@
-error: Async context `reads_each_path` transitively calls blocking function `std::fs::read`
-  --> $DIR/transitive_closure.rs:3:42
+warning: Async context `reads_each_path` transitively calls blocking function `std::fs::read`
+  --> $DIR/transitive_closure.rs:4:5
    |
-LL |   async fn reads_each_path(paths: &[&str]) {
-   |  __________________________________________^
-LL | |     paths.iter().for_each(|path| {
+LL | /     paths.iter().for_each(|path| {
 LL | |         let _contents = std::fs::read(path);
 LL | |     });
-LL | | }
-   | |_^
+   | |______^
    |
    = note: call chain: reads_each_path -> closure in reads_each_path -> std::fs::read
    = note: blocking site: closure in reads_each_path -> std::fs::read
-   = note: `#[deny(async_vet_may_block)]` on by default
+   = note: `#[warn(async_vet_may_block)]` on by default
 
-error: aborting due to 1 previous error
+warning: 1 warning emitted
 

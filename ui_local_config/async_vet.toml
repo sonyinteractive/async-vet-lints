@@ -2,5 +2,7 @@ blocking_functions = [
     "local_config::legacy::qualified_call",
     "legacy::unqualified_call",
     "flush",
+    # A lock listed here is reported as blocking, not by `async_vet_std_lock`.
+    "std::sync::Mutex::lock",
 ]
 blocking_types = ["local_config::Port"]

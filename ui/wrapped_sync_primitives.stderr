@@ -1,63 +1,71 @@
-error: Async context `locks_an_arc_mutex` directly calls blocking function `std::sync::Mutex::<T>::lock`
-  --> $DIR/wrapped_sync_primitives.rs:11:18
+warning: Async context `locks_an_arc_mutex` directly calls `std::sync::Mutex::<T>::lock`, which waits for a `std::sync` lock
+  --> $DIR/wrapped_sync_primitives.rs:12:18
    |
 LL |     let _guard = state.lock();
    |                  ^^^^^^^^^^^^
    |
-   = note: blocking site: locks_an_arc_mutex -> std::sync::Mutex::<T>::lock
-   = note: `#[deny(async_vet_may_block)]` on by default
+   = note: lock site: locks_an_arc_mutex -> std::sync::Mutex::<T>::lock
+   = help: keep the guard short and never hold it across an `.await`; use a `tokio::sync` lock if it must be held across one
+note: the lint level is defined here
+  --> $DIR/wrapped_sync_primitives.rs:2:9
+   |
+LL | #![warn(async_vet_std_lock)]
+   |         ^^^^^^^^^^^^^^^^^^
 
-error: Async context `reads_an_arc_rwlock` directly calls blocking function `std::sync::RwLock::<T>::read`
-  --> $DIR/wrapped_sync_primitives.rs:15:18
+warning: Async context `reads_an_arc_rwlock` directly calls `std::sync::RwLock::<T>::read`, which waits for a `std::sync` lock
+  --> $DIR/wrapped_sync_primitives.rs:16:18
    |
 LL |     let _guard = state.read();
    |                  ^^^^^^^^^^^^
    |
-   = note: blocking site: reads_an_arc_rwlock -> std::sync::RwLock::<T>::read
+   = note: lock site: reads_an_arc_rwlock -> std::sync::RwLock::<T>::read
+   = help: keep the guard short and never hold it across an `.await`; use a `tokio::sync` lock if it must be held across one
 
-error: Async context `writes_an_arc_rwlock` directly calls blocking function `std::sync::RwLock::<T>::write`
-  --> $DIR/wrapped_sync_primitives.rs:19:18
+warning: Async context `writes_an_arc_rwlock` directly calls `std::sync::RwLock::<T>::write`, which waits for a `std::sync` lock
+  --> $DIR/wrapped_sync_primitives.rs:20:18
    |
 LL |     let _guard = state.write();
    |                  ^^^^^^^^^^^^^
    |
-   = note: blocking site: writes_an_arc_rwlock -> std::sync::RwLock::<T>::write
+   = note: lock site: writes_an_arc_rwlock -> std::sync::RwLock::<T>::write
+   = help: keep the guard short and never hold it across an `.await`; use a `tokio::sync` lock if it must be held across one
 
-error: Async context `locks_a_lazy_lock` directly calls blocking function `std::sync::Mutex::<T>::lock`
-  --> $DIR/wrapped_sync_primitives.rs:23:18
+warning: Async context `locks_a_lazy_lock` directly calls `std::sync::Mutex::<T>::lock`, which waits for a `std::sync` lock
+  --> $DIR/wrapped_sync_primitives.rs:24:18
    |
 LL |     let _guard = SHARED.lock();
    |                  ^^^^^^^^^^^^^
    |
-   = note: blocking site: locks_a_lazy_lock -> std::sync::Mutex::<T>::lock
+   = note: lock site: locks_a_lazy_lock -> std::sync::Mutex::<T>::lock
+   = help: keep the guard short and never hold it across an `.await`; use a `tokio::sync` lock if it must be held across one
 
-error: Async context `locks_with_an_associated_function_call` directly calls blocking function `std::sync::Mutex::<T>::lock`
-  --> $DIR/wrapped_sync_primitives.rs:27:18
+warning: Async context `locks_with_an_associated_function_call` directly calls `std::sync::Mutex::<T>::lock`, which waits for a `std::sync` lock
+  --> $DIR/wrapped_sync_primitives.rs:28:18
    |
 LL |     let _guard = Mutex::lock(state);
    |                  ^^^^^^^^^^^^^^^^^^
    |
-   = note: blocking site: locks_with_an_associated_function_call -> std::sync::Mutex::<T>::lock
+   = note: lock site: locks_with_an_associated_function_call -> std::sync::Mutex::<T>::lock
+   = help: keep the guard short and never hold it across an `.await`; use a `tokio::sync` lock if it must be held across one
 
-error: Async context `receives_from_a_boxed_receiver` directly calls blocking function `std::sync::mpsc::Receiver::<T>::recv`
-  --> $DIR/wrapped_sync_primitives.rs:31:18
+warning: Async context `receives_from_a_boxed_receiver` directly calls blocking function `std::sync::mpsc::Receiver::<T>::recv`
+  --> $DIR/wrapped_sync_primitives.rs:32:18
    |
 LL |     let _value = rx.recv();
    |                  ^^^^^^^^^
    |
    = note: blocking site: receives_from_a_boxed_receiver -> std::sync::mpsc::Receiver::<T>::recv
+   = note: `#[warn(async_vet_may_block)]` on by default
 
-error: Async context `bumps_through_a_helper` transitively calls blocking function `std::sync::Mutex::<T>::lock`
-  --> $DIR/wrapped_sync_primitives.rs:38:35
+warning: Async context `bumps_through_a_helper` transitively calls `std::sync::Mutex::<T>::lock`, which waits for a `std::sync` lock
+  --> $DIR/wrapped_sync_primitives.rs:40:5
    |
-LL |   async fn bumps_through_a_helper() {
-   |  ___________________________________^
-LL | |     bump_shared_counter();
-LL | | }
-   | |_^
+LL |     bump_shared_counter();
+   |     ^^^^^^^^^^^^^^^^^^^^^
    |
    = note: call chain: bumps_through_a_helper -> bump_shared_counter -> std::sync::Mutex::<T>::lock
-   = note: blocking site: bump_shared_counter -> std::sync::Mutex::<T>::lock
+   = note: lock site: bump_shared_counter -> std::sync::Mutex::<T>::lock
+   = help: keep the guard short and never hold it across an `.await`; use a `tokio::sync` lock if it must be held across one
 
-error: aborting due to 7 previous errors
+warning: 7 warnings emitted
 

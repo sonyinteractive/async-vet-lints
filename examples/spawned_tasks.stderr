@@ -1,0 +1,37 @@
+warning: Async context `blocking_task` directly calls blocking function `std::thread::sleep`
+  --> $DIR/spawned_tasks.rs:7:5
+   |
+LL |     std::thread::sleep(std::time::Duration::from_millis(1));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: blocking_task -> std::thread::sleep
+   = note: `#[warn(async_vet_may_block)]` on by default
+
+warning: Async context `blocking_load` directly calls blocking function `std::thread::sleep`
+  --> $DIR/spawned_tasks.rs:11:5
+   |
+LL |     std::thread::sleep(std::time::Duration::from_millis(1));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: blocking_load -> std::thread::sleep
+
+warning: Async context `spawns_through_unknown_adapter` transitively calls blocking function `std::thread::sleep`
+  --> $DIR/spawned_tasks.rs:43:30
+   |
+LL |     let _task = tokio::spawn(blocking_task().adapt());
+   |                              ^^^^^^^^^^^^^^^
+   |
+   = note: call chain: spawns_through_unknown_adapter -> blocking_task -> std::thread::sleep
+   = note: blocking site: blocking_task -> std::thread::sleep
+
+warning: Async context `awaits_before_spawning` transitively calls blocking function `std::thread::sleep`
+  --> $DIR/spawned_tasks.rs:48:37
+   |
+LL |     let _task = tokio::spawn(worker(blocking_load().await));
+   |                                     ^^^^^^^^^^^^^^^
+   |
+   = note: call chain: awaits_before_spawning -> blocking_load -> std::thread::sleep
+   = note: blocking site: blocking_load -> std::thread::sleep
+
+warning: 4 warnings emitted
+

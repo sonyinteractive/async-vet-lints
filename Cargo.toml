@@ -1,6 +1,6 @@
 [package]
 name = "async-vet-lints"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
@@ -23,4 +23,11 @@ toml = "0.9"
 [dev-dependencies]
 pretty_assertions = "1"
 dylint_testing = "=6.4.0"
-tokio = { version = "1", features = ["process", "rt-multi-thread", "sync"] }
+crossbeam-channel = "0.5"
+flume = { version = "0.12", default-features = false }
+fs-err = { version = "3", features = ["tokio"] }
+futures-executor = "0.3"
+route_macro = { path = "examples/support/route_macro" }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "process", "rt-multi-thread", "sync"] }
+tracing = { version = "0.1", default-features = false, features = ["std"] }

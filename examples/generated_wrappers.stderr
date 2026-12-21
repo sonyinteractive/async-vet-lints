@@ -1,0 +1,82 @@
+warning: Async context `index` transitively calls blocking function `std::fs::read_to_string`
+  --> $DIR/generated_wrappers.rs:15:13
+   |
+LL |     let _ = read_settings();
+   |             ^^^^^^^^^^^^^^^
+   |
+   = note: call chain: index -> read_settings -> std::fs::read_to_string
+   = note: blocking site: read_settings -> std::fs::read_to_string
+   = note: `#[warn(async_vet_may_block)]` on by default
+
+warning: Async context `async block in health_route` transitively calls blocking function `std::fs::read_to_string`
+  --> $DIR/generated_wrappers.rs:20:4
+   |
+LL | fn health() {
+   |    ^^^^^^
+   |
+   = note: call chain: async block in health_route -> health -> read_settings -> std::fs::read_to_string
+   = note: blocking site: read_settings -> std::fs::read_to_string
+
+warning: Async context `async block in run_allowed_helper` transitively calls blocking function `std::fs::read_to_string`
+  --> $DIR/generated_wrappers.rs:33:5
+   |
+LL |     allowed_helper().await;
+   |     ^^^^^^^^^^^^^^^^
+   |
+   = note: call chain: async block in run_allowed_helper -> allowed_helper -> read_settings -> std::fs::read_to_string
+   = note: blocking site: read_settings -> std::fs::read_to_string
+
+warning: Async context `async block in run_expected_helper` transitively calls blocking function `std::fs::read_to_string`
+  --> $DIR/generated_wrappers.rs:43:5
+   |
+LL |     expected_helper().await;
+   |     ^^^^^^^^^^^^^^^^^
+   |
+   = note: call chain: async block in run_expected_helper -> expected_helper -> read_settings -> std::fs::read_to_string
+   = note: blocking site: read_settings -> std::fs::read_to_string
+
+warning: Async context `async block in run_generated_leaf` transitively calls blocking function `std::thread::sleep`
+  --> $DIR/generated_wrappers.rs:52:5
+   |
+LL |     generated_leaf().await;
+   |     ^^^^^^^^^^^^^^^^
+   |
+   = note: call chain: async block in run_generated_leaf -> generated_leaf -> generated_helper -> std::thread::sleep
+   = note: blocking site: generated_helper -> std::thread::sleep
+
+warning: Async context `async block in awaits_a_generated_future` directly calls blocking function `std::thread::sleep`
+  --> $DIR/generated_wrappers.rs:64:5
+   |
+LL |     route_macro::paused_future!().await;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: async block in awaits_a_generated_future -> std::thread::sleep
+
+warning: Async context `saves_in_a_macro` directly calls blocking function `std::fs::write`
+  --> $DIR/generated_wrappers.rs:69:5
+   |
+LL |     route_macro::save!();
+   |     ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: saves_in_a_macro -> std::fs::write
+note: it also calls `std::fs::rename` here
+  --> $DIR/generated_wrappers.rs:69:5
+   |
+LL |     route_macro::save!();
+   |     ^^^^^^^^^^^^^^^^^^^^
+
+warning: Async context `async block in main` directly calls blocking function `std::thread::sleep`
+  --> $DIR/generated_wrappers.rs:77:5
+   |
+LL |     route_macro::pause!();
+   |     ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: blocking site: async block in main -> std::thread::sleep
+note: it also reaches `std::fs::read_to_string` from here: async block in main -> read_settings -> std::fs::read_to_string
+  --> $DIR/generated_wrappers.rs:76:13
+   |
+LL |     let _ = read_settings();
+   |             ^^^^^^^^^^^^^^^
+
+warning: 8 warnings emitted
+

@@ -1,6 +1,7 @@
 #![allow(dead_code)]
+#![warn(async_vet_std_lock)]
 
-// Blocking methods are found by the resolved method, not by the type written before the call, so
+// Locks and receivers are found by the resolved method, not by the type written before the call, so
 // primitives behind `Arc`, `LazyLock`, or `Box` are reported like direct receivers.
 
 use std::sync::{Arc, LazyLock, Mutex, RwLock, mpsc};

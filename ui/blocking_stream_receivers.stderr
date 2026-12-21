@@ -1,13 +1,13 @@
-error: Async context `writes_to_child_stdin` directly calls blocking function `std::io::Write::write_all`
+warning: Async context `writes_to_child_stdin` directly calls blocking function `std::io::Write::write_all`
   --> $DIR/blocking_stream_receivers.rs:6:5
    |
 LL |     stdin.write_all(b"request").unwrap();
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
    = note: blocking site: writes_to_child_stdin -> std::io::Write::write_all
-   = note: `#[deny(async_vet_may_block)]` on by default
+   = note: `#[warn(async_vet_may_block)]` on by default
 
-error: Async context `reads_from_child_stdout` directly calls blocking function `std::io::Read::read_to_end`
+warning: Async context `reads_from_child_stdout` directly calls blocking function `std::io::Read::read_to_end`
   --> $DIR/blocking_stream_receivers.rs:11:5
    |
 LL |     stdout.read_to_end(&mut bytes).unwrap();
@@ -15,7 +15,7 @@ LL |     stdout.read_to_end(&mut bytes).unwrap();
    |
    = note: blocking site: reads_from_child_stdout -> std::io::Read::read_to_end
 
-error: Async context `reads_from_child_stderr` directly calls blocking function `std::io::Read::read_to_end`
+warning: Async context `reads_from_child_stderr` directly calls blocking function `std::io::Read::read_to_end`
   --> $DIR/blocking_stream_receivers.rs:16:5
    |
 LL |     stderr.read_to_end(&mut bytes).unwrap();
@@ -23,7 +23,7 @@ LL |     stderr.read_to_end(&mut bytes).unwrap();
    |
    = note: blocking site: reads_from_child_stderr -> std::io::Read::read_to_end
 
-error: Async context `reads_from_stdin` directly calls blocking function `std::io::Read::read_to_end`
+warning: Async context `reads_from_stdin` directly calls blocking function `std::io::Read::read_to_end`
   --> $DIR/blocking_stream_receivers.rs:21:5
    |
 LL |     stdin.read_to_end(&mut bytes).unwrap();
@@ -31,7 +31,7 @@ LL |     stdin.read_to_end(&mut bytes).unwrap();
    |
    = note: blocking site: reads_from_stdin -> std::io::Read::read_to_end
 
-error: Async context `reads_from_locked_stdin` directly calls blocking function `std::io::BufRead::read_line`
+warning: Async context `reads_from_locked_stdin` directly calls blocking function `std::io::BufRead::read_line`
   --> $DIR/blocking_stream_receivers.rs:26:5
    |
 LL |     stdin.read_line(&mut line).unwrap();
@@ -39,7 +39,7 @@ LL |     stdin.read_line(&mut line).unwrap();
    |
    = note: blocking site: reads_from_locked_stdin -> std::io::BufRead::read_line
 
-error: Async context `writes_to_stdout` directly calls blocking function `std::io::Write::write_all`
+warning: Async context `writes_to_stdout` directly calls blocking function `std::io::Write::write_all`
   --> $DIR/blocking_stream_receivers.rs:30:5
    |
 LL |     stdout.write_all(b"response").unwrap();
@@ -47,7 +47,7 @@ LL |     stdout.write_all(b"response").unwrap();
    |
    = note: blocking site: writes_to_stdout -> std::io::Write::write_all
 
-error: Async context `writes_to_locked_stdout` directly calls blocking function `std::io::Write::write_all`
+warning: Async context `writes_to_locked_stdout` directly calls blocking function `std::io::Write::write_all`
   --> $DIR/blocking_stream_receivers.rs:34:5
    |
 LL |     stdout.write_all(b"response").unwrap();
@@ -55,7 +55,7 @@ LL |     stdout.write_all(b"response").unwrap();
    |
    = note: blocking site: writes_to_locked_stdout -> std::io::Write::write_all
 
-error: Async context `writes_to_stderr` directly calls blocking function `std::io::Write::write_all`
+warning: Async context `writes_to_stderr` directly calls blocking function `std::io::Write::write_all`
   --> $DIR/blocking_stream_receivers.rs:38:5
    |
 LL |     stderr.write_all(b"diagnostic").unwrap();
@@ -63,7 +63,7 @@ LL |     stderr.write_all(b"diagnostic").unwrap();
    |
    = note: blocking site: writes_to_stderr -> std::io::Write::write_all
 
-error: Async context `writes_to_locked_stderr` directly calls blocking function `std::io::Write::write_all`
+warning: Async context `writes_to_locked_stderr` directly calls blocking function `std::io::Write::write_all`
   --> $DIR/blocking_stream_receivers.rs:42:5
    |
 LL |     stderr.write_all(b"diagnostic").unwrap();
@@ -71,7 +71,7 @@ LL |     stderr.write_all(b"diagnostic").unwrap();
    |
    = note: blocking site: writes_to_locked_stderr -> std::io::Write::write_all
 
-error: Async context `reads_from_unix_stream` directly calls blocking function `std::io::Read::read_to_end`
+warning: Async context `reads_from_unix_stream` directly calls blocking function `std::io::Read::read_to_end`
   --> $DIR/blocking_stream_receivers.rs:48:5
    |
 LL |     stream.read_to_end(&mut bytes).unwrap();
@@ -79,5 +79,5 @@ LL |     stream.read_to_end(&mut bytes).unwrap();
    |
    = note: blocking site: reads_from_unix_stream -> std::io::Read::read_to_end
 
-error: aborting due to 10 previous errors
+warning: 10 warnings emitted
 

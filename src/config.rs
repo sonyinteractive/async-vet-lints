@@ -41,6 +41,10 @@ pub struct AsyncVetConfigFile {
 pub struct AsyncVetConfig {
     pub blocking_functions: Vec<String>,
     pub blocking_types: Vec<String>,
+    /// `std::sync` locks, reported by `async_vet_std_lock` unless also listed as blocking functions.
+    pub std_lock_functions: Vec<String>,
+    /// Tokio APIs that panic on a runtime thread, reported by `async_vet_may_panic`.
+    pub panic_functions: Vec<String>,
     pub boundaries: Vec<String>,
     pub unknown_mode: UnknownMode,
     pub summaries_enabled: bool,
@@ -150,6 +154,8 @@ impl AsyncVetConfig {
         Ok(Self {
             blocking_functions: normalize(file.blocking_functions),
             blocking_types: normalize(file.blocking_types),
+            std_lock_functions: vec![],
+            panic_functions: vec![],
             boundaries: normalize(file.boundaries),
             unknown_mode,
             summaries_enabled,
@@ -162,6 +168,8 @@ impl AsyncVetConfig {
         let mut cfg = Self {
             blocking_functions: vec![],
             blocking_types: vec![],
+            std_lock_functions: vec![],
+            panic_functions: vec![],
             boundaries: vec![],
             unknown_mode: UnknownMode::AssumeNonBlocking,
             summaries_enabled: false,
@@ -173,24 +181,52 @@ impl AsyncVetConfig {
     }
 
     fn add_builtins(&mut self) {
+        // `fs_err` wraps the same `std::fs` functions; its async `fs_err::tokio` module does not
+        // match these paths.
+        for fs in ["std::fs", "fs_err"] {
+            for function in [
+                "read_to_string",
+                "read",
+                "write",
+                "metadata",
+                "read_dir",
+                "create_dir",
+                "create_dir_all",
+                "remove_file",
+                "remove_dir",
+                "remove_dir_all",
+                "rename",
+                "copy",
+                "File::open",
+                "File::create",
+                "OpenOptions::open",
+            ] {
+                self.blocking_functions.push(format!("{fs}::{function}"));
+            }
+        }
+        // Each creates, writes, or moves a file or directory.
+        for function in [
+            "tempfile",
+            "tempfile_in",
+            "tempdir",
+            "tempdir_in",
+            "NamedTempFile::new",
+            "NamedTempFile::new_in",
+            "NamedTempFile::persist",
+            "NamedTempFile::persist_noclobber",
+            "Builder::tempfile",
+            "Builder::tempfile_in",
+            "Builder::tempdir",
+            "Builder::tempdir_in",
+            "TempDir::new",
+            "TempDir::new_in",
+            "TempDir::close",
+        ] {
+            self.blocking_functions
+                .push(format!("tempfile::{function}"));
+        }
         self.blocking_functions.extend([
             "std::thread::sleep".to_string(),
-            "std::fs::read_to_string".to_string(),
-            "std::fs::read".to_string(),
-            "std::fs::write".to_string(),
-            "std::fs::metadata".to_string(),
-            "std::fs::read_dir".to_string(),
-            "std::fs::create_dir".to_string(),
-            "std::fs::create_dir_all".to_string(),
-            "std::fs::remove_file".to_string(),
-            "std::fs::remove_dir".to_string(),
-            "std::fs::remove_dir_all".to_string(),
-            "std::fs::rename".to_string(),
-            "std::fs::copy".to_string(),
-            // File/OpenOptions (sync filesystem)
-            "std::fs::File::open".to_string(),
-            "std::fs::File::create".to_string(),
-            "std::fs::OpenOptions::open".to_string(),
             // std::io trait methods are classified by their concrete receiver type. Treating the
             // trait methods themselves as blocking would incorrectly flag in-memory receivers
             // such as `Vec<u8>` and `Cursor<Vec<u8>>`.
@@ -202,26 +238,79 @@ impl AsyncVetConfig {
             // Sync networking (connect/accept)
             "std::net::TcpStream::connect".to_string(),
             "std::net::TcpListener::accept".to_string(),
-            // Sync primitives
-            "std::sync::Mutex::lock".to_string(),
-            "std::sync::RwLock::read".to_string(),
-            "std::sync::RwLock::write".to_string(),
+            // Sync primitives. `std::sync` locks are separate, in `std_lock_functions`.
             "std::sync::Condvar::wait".to_string(),
             "std::thread::JoinHandle::join".to_string(),
             "std::sync::mpsc::Receiver::recv".to_string(),
             "std::sync::mpsc::Receiver::recv_timeout".to_string(),
+            "std::sync::mpsc::SyncSender::send".to_string(),
             "std::sync::Barrier::wait".to_string(),
+            // Executors that run a future to completion on the current thread. Under Tokio these
+            // block the worker instead of panicking.
+            "futures::executor::block_on".to_string(),
+            "futures_executor::block_on".to_string(),
         ]);
+        // Channel operations that wait. A plain `send` is left out: it never waits on an unbounded
+        // channel, and the type does not say which kind it is.
+        for channel in ["crossbeam_channel", "crossbeam::channel", "flume"] {
+            for method in [
+                "Receiver::recv",
+                "Receiver::recv_timeout",
+                "Receiver::recv_deadline",
+                "Sender::send_timeout",
+                "Sender::send_deadline",
+            ] {
+                self.blocking_functions.push(format!("{channel}::{method}"));
+            }
+        }
+
+        // A user entry for one of these in `blocking_functions` takes precedence and reports it
+        // as blocking.
+        self.std_lock_functions.extend([
+            "std::sync::Mutex::lock".to_string(),
+            "std::sync::RwLock::read".to_string(),
+            "std::sync::RwLock::write".to_string(),
+        ]);
+
+        // Each calls `block_on` or enters a runtime, which panics on a thread that is already
+        // running Tokio tasks (tokio 1.54 `future/block_on.rs`, `runtime/context/runtime.rs`).
+        self.panic_functions.extend(
+            [
+                "tokio::runtime::Runtime::block_on",
+                "tokio::runtime::Handle::block_on",
+                "tokio::runtime::LocalRuntime::block_on",
+                "tokio::task::LocalSet::block_on",
+                // A zero timeout returns before the check; see `is_zero_duration`.
+                "tokio::runtime::Runtime::shutdown_timeout",
+                "tokio::runtime::LocalRuntime::shutdown_timeout",
+                "tokio::sync::Mutex::blocking_lock",
+                "tokio::sync::Mutex::blocking_lock_owned",
+                "tokio::sync::RwLock::blocking_read",
+                "tokio::sync::RwLock::blocking_write",
+                "tokio::sync::Semaphore::blocking_acquire",
+                "tokio::sync::Semaphore::blocking_acquire_many",
+                "tokio::sync::Semaphore::blocking_acquire_owned",
+                "tokio::sync::Semaphore::blocking_acquire_many_owned",
+                "tokio::sync::mpsc::Sender::blocking_send",
+                "tokio::sync::mpsc::Receiver::blocking_recv",
+                "tokio::sync::mpsc::Receiver::blocking_recv_many",
+                "tokio::sync::mpsc::UnboundedReceiver::blocking_recv",
+                "tokio::sync::mpsc::UnboundedReceiver::blocking_recv_many",
+                "tokio::sync::oneshot::Receiver::blocking_recv",
+                "tokio::sync::broadcast::Receiver::blocking_recv",
+            ]
+            .map(String::from),
+        );
 
         // Types for receiver-type based method matching (configurable).
         self.blocking_types.extend([
-            "std::sync::Mutex".to_string(),
-            "std::sync::RwLock".to_string(),
             "std::sync::Condvar".to_string(),
             "std::sync::mpsc::Receiver".to_string(),
             "std::sync::Barrier".to_string(),
             "std::thread::JoinHandle".to_string(),
             "std::fs::File".to_string(),
+            "fs_err::File".to_string(),
+            "tempfile::NamedTempFile".to_string(),
             "std::io::Stdin".to_string(),
             "std::io::StdinLock".to_string(),
             "std::io::Stdout".to_string(),
@@ -244,6 +333,8 @@ impl AsyncVetConfig {
 
         dedup_in_place(&mut self.blocking_functions);
         dedup_in_place(&mut self.blocking_types);
+        dedup_in_place(&mut self.std_lock_functions);
+        dedup_in_place(&mut self.panic_functions);
         dedup_in_place(&mut self.boundaries);
     }
 }
@@ -398,5 +489,32 @@ mod tests {
                 "missing blocking receiver type: {expected}"
             );
         }
+    }
+
+    #[test]
+    fn std_locks_are_listed_apart_from_blocking_functions() {
+        let cfg = AsyncVetConfig::default_with_builtins();
+        for lock in [
+            "std::sync::Mutex::lock",
+            "std::sync::RwLock::read",
+            "std::sync::RwLock::write",
+        ] {
+            assert!(cfg.std_lock_functions.iter().any(|p| p == lock), "{lock}");
+            assert!(!cfg.blocking_functions.iter().any(|p| p == lock), "{lock}");
+        }
+        for ty in ["std::sync::Mutex", "std::sync::RwLock"] {
+            assert!(!cfg.blocking_types.iter().any(|p| p == ty), "{ty}");
+        }
+    }
+
+    #[test]
+    fn panic_functions_are_tokio_paths() {
+        let cfg = AsyncVetConfig::default_with_builtins();
+        assert!(
+            cfg.panic_functions
+                .iter()
+                .any(|p| p == "tokio::runtime::Handle::block_on")
+        );
+        assert!(cfg.panic_functions.iter().all(|p| p.starts_with("tokio::")));
     }
 }

@@ -1,11 +1,16 @@
-error: Async context `locks_a_standard_mutex` directly calls blocking function `std::sync::Mutex::<T>::lock`
-  --> $DIR/blocking_method.rs:4:18
+warning: Async context `locks_a_standard_mutex` directly calls `std::sync::Mutex::<T>::lock`, which waits for a `std::sync` lock
+  --> $DIR/blocking_method.rs:5:18
    |
 LL |     let _guard = mutex.lock();
    |                  ^^^^^^^^^^^^
    |
-   = note: blocking site: locks_a_standard_mutex -> std::sync::Mutex::<T>::lock
-   = note: `#[deny(async_vet_may_block)]` on by default
+   = note: lock site: locks_a_standard_mutex -> std::sync::Mutex::<T>::lock
+   = help: keep the guard short and never hold it across an `.await`; use a `tokio::sync` lock if it must be held across one
+note: the lint level is defined here
+  --> $DIR/blocking_method.rs:2:9
+   |
+LL | #![warn(async_vet_std_lock)]
+   |         ^^^^^^^^^^^^^^^^^^
 
-error: aborting due to 1 previous error
+warning: 1 warning emitted
 
