@@ -1,0 +1,4 @@
+[workspace]
+resolver = "2"
+members = ["server", "helper", "clean", "macros"]
+default-members = ["server"]

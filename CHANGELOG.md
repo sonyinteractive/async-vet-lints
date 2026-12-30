@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.3.0
+
+### Added
+
+- `cargo-async-vet`, a Cargo subcommand that runs the lints without `cargo-dylint`:
+  `cargo install cargo-async-vet --locked`, then `cargo async-vet --workspace --all-targets`. It
+  installs the pinned nightly through rustup, builds the lint from the source it ships with, and
+  checks the selected workspace members. Its exit status is 0 when the check passed, 1 when a
+  finding fails `--fail-on any`, and 2 when the check could not run or did not finish, including
+  when Cargo's cached results lack the lint's and rechecking without them doesn't recover them.
+  `--format json` writes a versioned report. `cargo async-vet doctor` shows the setup and the
+  workspace's configuration files, and `cargo async-vet setup` prepares everything ahead of time.
+
+### Changed
+
+- The lint reads `async_vet.toml` from the crate's directory upward, then from the current
+  directory upward. It no longer falls back to the directory the lint was built in.
+- The lint no longer parses the workspace's `dylint.toml`. It read no settings from it, but an
+  invalid file stopped the build.
+- Run with `--cfg=async_vet_protocol="1"`, the lint attaches a machine-readable record to each
+  diagnostic and reports each crate it analyzed. It analyzes only crates Cargo marks with
+  `CARGO_PRIMARY_PACKAGE`, and elsewhere only registers its lints' names. `cargo async-vet` uses
+  this; diagnostics are unchanged without it.
+
 ## 0.2.0
 
 ### Changed

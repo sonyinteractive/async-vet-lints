@@ -7,7 +7,7 @@ Before we can accept a pull request, you must sign the
 
 ## Development setup
 
-Install the toolchain and Dylint as in step 1 of the [quick start](README.md#quick-start), then
+Install the toolchains and Dylint as in [With `cargo dylint`](README.md#with-cargo-dylint), then
 run these checks from the repository root. `rust-toolchain.toml` selects the pinned nightly.
 
 ```sh
@@ -24,6 +24,26 @@ Then lint the example crates. `examples/standalone` should report 6 warnings, an
 (cd examples/standalone && cargo dylint --path ../.. -- --all-targets --locked)
 (cd examples/cross-crate && cargo dylint --path ../.. --workspace -- --locked)
 ```
+
+`cargo-async-vet/` is a separate workspace built with Rust 1.98, which its own
+`rust-toolchain.toml` selects. Run its checks from that directory. The ignored tests run
+`cargo async-vet` end to end on copies of a fixture workspace; they need the pinned nightly and
+take a few minutes.
+
+```sh
+cd cargo-async-vet
+cargo fmt --all -- --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+cargo test --locked -- --ignored
+cargo package --locked --allow-dirty
+```
+
+`cargo-async-vet` builds the lint from a copy of its sources, `lint-bundle/`, with its own
+manifest and lockfile. When the lint's dependencies, version, or edition change, update
+`cargo-async-vet/lint-bundle/Cargo.toml.bundle` to match the root `Cargo.toml`; the
+`cargo-async-vet` tests check that they agree. Then regenerate the bundle's lockfile from the
+repository root with `cargo-async-vet/scripts/update-lint-bundle.sh`.
 
 Maintainers run the same checks before merging a pull request.
 
