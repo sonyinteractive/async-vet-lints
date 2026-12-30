@@ -1,0 +1,5 @@
+# The frontend is a normal stable program. Without this file the lint's nightly applies here.
+[toolchain]
+channel = "1.98.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

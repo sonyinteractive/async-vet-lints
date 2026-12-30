@@ -1,4 +1,4 @@
-use crate::visitor::strip_generic_args;
+use crate::{protocol, visitor::strip_generic_args};
 use serde::Deserialize;
 use std::{
     fs,
@@ -50,30 +50,28 @@ pub struct AsyncVetConfig {
     pub summaries_enabled: bool,
     pub summaries_dir: PathBuf,
     pub repo_root: PathBuf,
+    /// The file loaded and the SHA-256 of the bytes parsed, for the unit marker.
+    pub source: Option<(PathBuf, String)>,
 }
 
-const CONFIG_FILE: &str = "async_vet.toml";
-
-/// Locates `async_vet.toml` for the crate being compiled.
+/// Locates `async_vet.toml` for the crate being compiled: from the crate's manifest directory,
+/// then from rustc's working directory, which Cargo sets to the workspace root. `cargo-async-vet`
+/// resolves it the same way and checks the result against the unit marker.
 pub fn find_config_file() -> Option<PathBuf> {
+    // `std::env::var`, not `env!`: the target crate's directory at run time, not the lint's.
+    let manifest_dir = std::env::var_os("CARGO_MANIFEST_DIR").map(PathBuf::from);
     let cwd = std::env::current_dir().ok();
-    find_upwards(search_start_dir(), CONFIG_FILE)
-        .or_else(|| cwd.as_ref().and_then(|d| find_upwards(d, CONFIG_FILE)))
-        .or_else(|| find_upwards(env!("CARGO_MANIFEST_DIR"), CONFIG_FILE))
+    manifest_dir
+        .as_deref()
+        .and_then(protocol::find_config)
+        .or_else(|| cwd.as_deref().and_then(protocol::find_config))
 }
 
 fn search_start_dir() -> PathBuf {
-    // Important:
-    // - `env!("CARGO_MANIFEST_DIR")` points to the *lint crate* (compile-time).
-    // - `std::env::var("CARGO_MANIFEST_DIR")` points to the *target crate being compiled*
-    //   (runtime, set by Cargo for the rustc invocation).
-    // Prefer runtime `CARGO_MANIFEST_DIR` so we can find `async_vet.toml` in the target repo
-    // even when `rustc`'s current working directory is not inside the workspace root.
-    std::env::var("CARGO_MANIFEST_DIR")
-        .ok()
+    std::env::var_os("CARGO_MANIFEST_DIR")
         .map(PathBuf::from)
         .or_else(|| std::env::current_dir().ok())
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")))
+        .unwrap_or_default()
 }
 
 impl AsyncVetConfig {
@@ -89,18 +87,20 @@ impl AsyncVetConfig {
 
         let mut cfg = match config_path {
             Some(path) => {
-                let file = read_toml_file(&path).map_err(|error| {
+                let (file, sha256) = read_toml_file(&path).map_err(|error| {
                     format!(
                         "failed to load async-vet configuration `{}`: {error}",
                         path.display()
                     )
                 })?;
-                Self::from_file(file).map_err(|error| {
+                let mut cfg = Self::from_file(file).map_err(|error| {
                     format!(
                         "invalid async-vet configuration `{}`: {error}",
                         path.display()
                     )
-                })?
+                })?;
+                cfg.source = Some((path, sha256));
+                cfg
             }
             None => Self::default_with_builtins(),
         };
@@ -124,19 +124,13 @@ impl AsyncVetConfig {
         let summaries_enabled = match file.summaries {
             None => false,
             Some(SummariesSetting::Bool(b)) => b,
-            Some(SummariesSetting::String(s)) => {
-                let s = s.trim().to_ascii_lowercase();
-                match s.as_str() {
-                    "off" | "false" | "0" | "no" => false,
-                    "on" | "true" | "1" | "yes" | "both" | "export" | "import" => true,
-                    _ => {
-                        return Err(format!(
-                            "invalid `summaries` value `{s}`; expected a boolean or one of: \
-                             on, off, true, false, 1, 0, yes, no, both, export, import"
-                        ));
-                    }
-                }
-            }
+            Some(SummariesSetting::String(s)) => protocol::summaries_word(&s).ok_or_else(|| {
+                format!(
+                    "invalid `summaries` value `{}`; expected a boolean or one of: \
+                     on, off, true, false, 1, 0, yes, no, both, export, import",
+                    s.trim().to_ascii_lowercase()
+                )
+            })?,
         };
 
         let repo_root = PathBuf::new();
@@ -161,6 +155,7 @@ impl AsyncVetConfig {
             summaries_enabled,
             summaries_dir,
             repo_root,
+            source: None,
         })
     }
 
@@ -175,6 +170,7 @@ impl AsyncVetConfig {
             summaries_enabled: false,
             summaries_dir: PathBuf::new(),
             repo_root: PathBuf::new(),
+            source: None,
         };
         cfg.add_builtins();
         cfg
@@ -339,22 +335,13 @@ impl AsyncVetConfig {
     }
 }
 
-fn read_toml_file(path: &Path) -> Result<AsyncVetConfigFile, String> {
-    let raw = fs::read_to_string(path).map_err(|e| e.to_string())?;
-    toml::from_str::<AsyncVetConfigFile>(&raw).map_err(|e| e.to_string())
-}
-
-fn find_upwards(start_dir: impl AsRef<Path>, filename: &str) -> Option<PathBuf> {
-    let mut cur = PathBuf::from(start_dir.as_ref());
-    loop {
-        let cand = cur.join(filename);
-        if cand.exists() {
-            return Some(cand);
-        }
-        if !cur.pop() {
-            return None;
-        }
-    }
+/// The parsed file and the SHA-256 of the bytes it was parsed from.
+fn read_toml_file(path: &Path) -> Result<(AsyncVetConfigFile, String), String> {
+    let bytes = fs::read(path).map_err(|e| e.to_string())?;
+    let sha256 = protocol::sha256_hex(&bytes);
+    let raw = String::from_utf8(bytes).map_err(|e| e.to_string())?;
+    let file = toml::from_str::<AsyncVetConfigFile>(&raw).map_err(|e| e.to_string())?;
+    Ok((file, sha256))
 }
 
 fn dedup_in_place(v: &mut Vec<String>) {

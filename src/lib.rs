@@ -11,6 +11,7 @@ extern crate rustc_span;
 
 mod config;
 mod graph;
+mod protocol;
 mod summary;
 mod visitor;
 
@@ -30,7 +31,7 @@ use rustc_hir::{
 };
 use rustc_lint::{LateContext, LateLintPass, Level, Lint, LintContext, LintStore};
 use rustc_span::{ExpnId, ExpnKind, MacroKind, Span, source_map::SourceMap};
-use std::collections::HashSet;
+use std::{cell::Cell, collections::HashSet};
 
 dylint_linting::dylint_library!();
 
@@ -61,13 +62,25 @@ pub struct AsyncVet {
     cfg: AsyncVetConfig,
     graph: CallGraph,
     summaries: SummaryIndex,
+    /// Set by `--cfg=async_vet_protocol="1"`: attach records for `cargo-async-vet`.
+    protocol: bool,
+    /// Diagnostics emitted at warning or error level, in `protocol::LINT_NAMES` order.
+    active: [Cell<u32>; 3],
 }
 
 rustc_session::impl_lint_pass!(AsyncVet => [ASYNC_VET_MAY_BLOCK, ASYNC_VET_MAY_PANIC, ASYNC_VET_STD_LOCK]);
 
 #[unsafe(no_mangle)]
 pub fn register_lints(sess: &rustc_session::Session, lint_store: &mut LintStore) {
-    dylint_linting::init_config(sess);
+    // The names are known wherever the library is loaded, so `-W async_vet_std_lock` is never an
+    // unknown lint.
+    lint_store.register_lints(&[ASYNC_VET_MAY_BLOCK, ASYNC_VET_MAY_PANIC, ASYNC_VET_STD_LOCK]);
+    // `cargo-async-vet` loads the library into every workspace member Cargo compiles, but only
+    // the packages Cargo was asked to check are analyzed, as Dylint's `--no-deps` decides. It
+    // passes a cfg naming those packages, so a unit whose role changes is compiled again.
+    if protocol_enabled(sess) && std::env::var("CARGO_PRIMARY_PACKAGE").is_err() {
+        return;
+    }
 
     // Source-map files are written to rustc's dep-info, so Cargo re-runs the lint when
     // `async_vet.toml` changes instead of replaying cached diagnostics. Read errors are reported
@@ -75,8 +88,6 @@ pub fn register_lints(sess: &rustc_session::Session, lint_store: &mut LintStore)
     if let Some(path) = config::find_config_file() {
         let _ = sess.source_map().load_file(&path);
     }
-
-    lint_store.register_lints(&[ASYNC_VET_MAY_BLOCK, ASYNC_VET_MAY_PANIC, ASYNC_VET_STD_LOCK]);
     lint_store.register_late_lint_pass(Box::new(|tcx| Box::new(AsyncVet::new(tcx))));
 }
 
@@ -167,6 +178,52 @@ fn lint_for(effect: Effect) -> &'static Lint {
     }
 }
 
+/// The index of `effect`'s lint in `protocol::LINT_NAMES`.
+fn lint_index(effect: Effect) -> usize {
+    match effect {
+        Effect::Block => 0,
+        Effect::Panic => 1,
+        Effect::StdLock => 2,
+    }
+}
+
+fn protocol_enabled(sess: &rustc_session::Session) -> bool {
+    sess.config.iter().any(|(name, value)| {
+        name.as_str() == protocol::PROTOCOL_CFG && value.is_some_and(|value| value.as_str() == "1")
+    })
+}
+
+/// Whether the unit is compiled with `cfg(test)`: by `--test`, or by `--cfg test`, which Cargo
+/// passes for `harness = false` targets. This is what Cargo reports as `profile.test`.
+fn cfg_test(sess: &rustc_session::Session) -> bool {
+    sess.opts.test
+        || sess
+            .config
+            .iter()
+            .any(|(name, value)| name.as_str() == "test" && value.is_none())
+}
+
+fn span_record(source_map: &SourceMap, span: Span) -> Option<protocol::SpanRecord> {
+    if span.is_dummy() {
+        return None;
+    }
+    let lo = source_map.lookup_char_pos(span.lo());
+    let hi = source_map.lookup_char_pos(span.hi());
+    let position = |line: usize, col: usize| {
+        [
+            u32::try_from(line).unwrap_or(u32::MAX),
+            u32::try_from(col + 1).unwrap_or(u32::MAX),
+        ]
+    };
+    Some(protocol::SpanRecord {
+        file: source_map
+            .filename_for_diagnostics(&lo.file.name)
+            .to_string(),
+        lo: position(lo.line, lo.col.0),
+        hi: position(hi.line, hi.col.0),
+    })
+}
+
 fn site_label(effect: Effect) -> &'static str {
     match effect {
         Effect::Block => "blocking site",
@@ -184,7 +241,10 @@ impl AsyncVet {
                 (AsyncVetConfig::default_with_builtins(), false)
             }
         };
-        let summaries = if enabled {
+        let protocol = protocol_enabled(tcx.sess);
+        // `cargo-async-vet` rejects summaries, which Cargo can't track; under it they are
+        // neither read nor written.
+        let summaries = if enabled && !protocol {
             summary::load_summaries(&cfg)
         } else {
             SummaryIndex::default()
@@ -194,6 +254,8 @@ impl AsyncVet {
             cfg,
             graph: CallGraph::default(),
             summaries,
+            protocol,
+            active: Default::default(),
         }
     }
 
@@ -399,6 +461,97 @@ impl AsyncVet {
         self.display_def(cx, witness.terminal())
     }
 
+    /// Every link of `witness`'s path, for the finding record.
+    fn chain_parts(&self, cx: &LateContext<'_>, witness: &Witness<'_>) -> Vec<String> {
+        let mut parts = witness
+            .chain
+            .iter()
+            .map(|d| self.display_def(cx, *d))
+            .collect::<Vec<_>>();
+        parts.dedup();
+        let site = witness.site;
+        if site.reason == SiteReason::ExternalSummary
+            && let Some(callee) = site.callee
+        {
+            let callee = display_path(cx, callee);
+            if let Some(exported_site) = &site.summary_site
+                && *exported_site != callee
+            {
+                parts.extend([callee, exported_site.clone()]);
+            } else {
+                parts.push(callee);
+            }
+        }
+        parts.push(self.sink_name(cx, site));
+        parts
+    }
+
+    fn finding_record(
+        &self,
+        cx: &LateContext<'_>,
+        root: LocalDefId,
+        effect: Effect,
+        shown: &[Witness<'_>],
+    ) -> String {
+        let source_map = cx.sess().source_map();
+        let record = protocol::FindingRecord {
+            crate_name: cx
+                .tcx
+                .crate_name(rustc_hir::def_id::LOCAL_CRATE)
+                .to_string(),
+            test: cfg_test(cx.sess()),
+            lint: lint_for(effect).name_lower(),
+            root: cx.tcx.def_path_str(root.to_def_id()),
+            async_context: self.display_def(cx, root),
+            paths: shown
+                .iter()
+                .map(|witness| protocol::PathRecord {
+                    caller: self.site_owner(cx, witness),
+                    operation: self.sink_name(cx, witness.site),
+                    span: span_record(source_map, witness.span),
+                    operation_span: (witness.site.reason != SiteReason::ExternalSummary
+                        && !witness.site.span.in_external_macro(source_map))
+                    .then(|| span_record(source_map, witness.site.span))
+                    .flatten(),
+                    chain: self.chain_parts(cx, witness),
+                })
+                .collect(),
+        };
+        protocol::Envelope::new(protocol::Record::Finding(record)).encode()
+    }
+
+    fn unit_marker(&self, cx: &LateContext<'_>) -> String {
+        let marker = protocol::UnitMarker {
+            crate_name: cx
+                .tcx
+                .crate_name(rustc_hir::def_id::LOCAL_CRATE)
+                .to_string(),
+            crate_types: cx
+                .tcx
+                .crate_types()
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+            test: cfg_test(cx.sess()),
+            lint_version: env!("CARGO_PKG_VERSION").to_string(),
+            config: self
+                .cfg
+                .source
+                .as_ref()
+                .map(|(path, sha256)| protocol::ConfigRef {
+                    path: path.to_string_lossy().into_owned(),
+                    sha256: sha256.clone(),
+                }),
+            summaries: self.cfg.summaries_enabled,
+            active: protocol::LINT_NAMES
+                .iter()
+                .zip(&self.active)
+                .map(|(name, count)| ((*name).to_string(), count.get()))
+                .collect(),
+        };
+        protocol::Envelope::new(protocol::Record::Unit(marker)).encode()
+    }
+
     fn chain_string(&self, cx: &LateContext<'_>, witness: &Witness<'_>) -> String {
         let mut names = witness
             .chain
@@ -534,6 +687,10 @@ impl AsyncVet {
             })
             .collect::<Vec<_>>();
         let help = self.help(cx, effect, primary.site);
+        let record = self
+            .protocol
+            .then(|| self.finding_record(cx, root, effect, &witnesses[..witnesses.len().min(cap)]));
+        let active = &self.active[lint_index(effect)];
 
         // Lint at the async context's node so `#[allow]`/`#[expect]` on it or an enclosing item
         // apply; `cx.emit_span_lint` here would use the crate root's lint level.
@@ -562,6 +719,20 @@ impl AsyncVet {
                 }
                 if let Some(help) = help {
                     diag.help(help);
+                }
+                // Rustc calls this only for a diagnostic it is about to emit, after the level and
+                // external-macro checks. `#[expect]` makes an `Expect` diagnostic, which is never
+                // shown.
+                if let Some(record) = record {
+                    if matches!(
+                        diag.level(),
+                        rustc_errors::Level::Warning
+                            | rustc_errors::Level::ForceWarning
+                            | rustc_errors::Level::Error
+                    ) {
+                        active.set(active.get() + 1);
+                    }
+                    diag.note(record);
                 }
             }),
         );
@@ -601,7 +772,9 @@ impl<'tcx> LateLintPass<'tcx> for AsyncVet {
         }
 
         let reaches = Effect::ALL.map(|effect| (effect, compute_reach(&self.graph, effect)));
-        summary::write_summary(&self.cfg, cx, &self.graph, &reaches);
+        if !self.protocol {
+            summary::write_summary(&self.cfg, cx, &self.graph, &reaches);
+        }
 
         let mut async_defs = self.graph.async_defs.iter().copied().collect::<Vec<_>>();
         async_defs.sort_by(|lhs, rhs| compare_defs(&self.graph, *lhs, *rhs));
@@ -614,6 +787,12 @@ impl<'tcx> LateLintPass<'tcx> for AsyncVet {
                 let witnesses = self.witnesses(cx, root, *effect, reach);
                 self.report(cx, root, *effect, &witnesses);
             }
+        }
+
+        // A plain note, not a lint, so lint levels can't remove it. Cargo replays it with the
+        // unit's other messages when the unit is fresh.
+        if self.protocol {
+            cx.tcx.dcx().note(self.unit_marker(cx));
         }
     }
 }
@@ -647,6 +826,33 @@ mod ui_tests {
             concat!(env!("CARGO_MANIFEST_DIR"), "/ui_local_config"),
         );
         test.rustc_flags(["--edition=2024"]);
+        test.run();
+    }
+
+    #[test]
+    fn ui_protocol() {
+        let mut test = dylint_testing::ui::Test::src_base(
+            env!("CARGO_CRATE_NAME"),
+            concat!(env!("CARGO_MANIFEST_DIR"), "/ui_protocol"),
+        );
+        test.rustc_flags(["--edition=2024", "--cfg=async_vet_protocol=\"1\""]);
+        test.run();
+    }
+
+    #[test]
+    fn ui_protocol_dependency() {
+        // Cargo sets it when compiling a primary package, not when running its tests.
+        assert!(std::env::var_os("CARGO_PRIMARY_PACKAGE").is_none());
+        let mut test = dylint_testing::ui::Test::src_base(
+            env!("CARGO_CRATE_NAME"),
+            concat!(env!("CARGO_MANIFEST_DIR"), "/ui_protocol_dependency"),
+        );
+        test.rustc_flags([
+            "--edition=2024",
+            "--cfg=async_vet_protocol=\"1\"",
+            "-Dwarnings",
+            "-Wasync_vet_std_lock",
+        ]);
         test.run();
     }
 

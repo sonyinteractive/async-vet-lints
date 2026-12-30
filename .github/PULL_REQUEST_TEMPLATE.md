@@ -12,6 +12,7 @@
 
 - [ ] I ran the [development checks](https://github.com/sonyinteractive/async-vet-lints/blob/main/CONTRIBUTING.md#development-setup).
 - [ ] I added or updated a UI test fixture if this changes lint behavior.
+- [ ] I added or updated a `cargo-async-vet` test if this changes `cargo async-vet`.
 
 ## Checklist
 

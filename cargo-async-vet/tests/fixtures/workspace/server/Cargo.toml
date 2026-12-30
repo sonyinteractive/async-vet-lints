@@ -1,0 +1,28 @@
+[package]
+name = "server"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+helper = { path = "../helper" }
+
+[features]
+admin = []
+
+[[bin]]
+name = "server"
+path = "src/main.rs"
+
+[[bin]]
+name = "admin"
+path = "src/admin.rs"
+required-features = ["admin"]
+
+[[test]]
+name = "plain"
+harness = false
+
+[[bench]]
+name = "plain_bench"
+harness = false

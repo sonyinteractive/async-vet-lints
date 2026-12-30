@@ -77,8 +77,8 @@ warning: Async context `async block in main` transitively calls `tokio::runtime:
   `#[tracing::instrument]` bodies land on your lines, not on the attribute.
 - **Low noise by default.** `std::sync::Mutex` locks have their own opt-in lint, and in-memory
   I/O, such as writing to a `Vec<u8>`, is not flagged.
-- **Fits your workflow.** `#[allow]` and `#[expect]` work as for any lint, `-D` fails CI, and
-  `async_vet.toml` adds your own sinks and offloading helpers.
+- **Fits your workflow.** `#[allow]` and `#[expect]` work as for any lint, `cargo async-vet
+  --fail-on any` fails CI, and `async_vet.toml` adds your own sinks and offloading helpers.
 
 ## Lints
 
@@ -89,11 +89,63 @@ warning: Async context `async block in main` transitively calls `tokio::runtime:
 | `async_vet_std_lock` | allow | a `std::sync::Mutex` or `RwLock` lock |
 
 Each lint reports an async context once, at the call that starts its shortest path to a sink, and
-notes up to two other paths.
+notes one other path, or two for panics.
 
 ## Quick start
 
-**1. Install the toolchain and Dylint.**
+**1. Install `cargo-async-vet`.** It needs Rust 1.98, rustup, and a C linker.
+
+```bash
+rustup toolchain install 1.98.0 --profile minimal
+cargo +1.98.0 install cargo-async-vet --locked
+```
+
+To install from a checkout of this repository instead, run
+`cargo +1.98.0 install --locked --path cargo-async-vet` in its root directory.
+
+**2. Run it on your project.** From your project's workspace root:
+
+```bash
+cargo async-vet --workspace --all-targets
+```
+
+The first run installs `nightly-2026-08-20` with `rustc-dev` through rustup, without changing your
+default toolchain, and builds the lint and Dylint's driver into `~/.cache/async-vet`. That takes a
+few minutes; later runs reuse it. Your project must build on the pinned nightly. Tested on
+x86_64 Linux.
+
+**3. Check the setup.** The example crate in this repository reports 6 warnings:
+
+```bash
+git clone --branch v0.3.0 https://github.com/sonyinteractive/async-vet-lints
+cd async-vet-lints/examples/standalone
+cargo async-vet --all-targets
+```
+
+A run without findings is not proof that nothing blocks; see
+[What it does not see](#what-it-does-not-see).
+
+### In CI
+
+Findings are warnings, and a check with findings still exits 0. To fail on them, and to review
+locks too:
+
+```bash
+cargo async-vet setup                       # optional: prepare the toolchain in the image
+cargo async-vet --workspace --all-targets --locked --fail-on any -W async_vet_std_lock
+```
+
+The exit status is 0 when the check passed, 1 when a finding fails `--fail-on any`, and 2 when
+the check could not run or did not finish, so a broken setup never passes. If the project denies
+warnings, with `-D warnings` in `RUSTFLAGS` or in `[lints]`, findings are compiler errors and the
+check exits 2; add `--relax-warnings-policy` to keep them warnings. `--format json` writes a
+report to stdout. See the [`cargo-async-vet` README](cargo-async-vet/README.md) for every option and
+the report format.
+
+### With `cargo dylint`
+
+`cargo async-vet` runs the lint through Dylint. To use Dylint directly, for example to pass other
+Cargo arguments or to use cross-crate summaries, install it and the toolchain:
 
 ```bash
 rustup toolchain install nightly-2026-08-20 --profile minimal \
@@ -103,23 +155,20 @@ CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=cc \
   cargo +1.98.0 install cargo-dylint dylint-link --version 6.4.0 --locked
 ```
 
-Rust 1.98 builds the Dylint command. Your project is checked with the pinned nightly, so it must
-build on `nightly-2026-08-20`. Tested on x86_64 Linux.
-
-**2. Run it on your project.** From the workspace root:
+Then run the library from Git:
 
 ```bash
 cargo +nightly-2026-08-20 dylint \
-  --git https://github.com/sonyinteractive/async-vet-lints --tag v0.2.0 --pattern . \
+  --git https://github.com/sonyinteractive/async-vet-lints --tag v0.3.0 --pattern . \
   --workspace
 ```
 
-Or declare the library once in the workspace `Cargo.toml`:
+Or declare it once in the workspace `Cargo.toml`:
 
 ```toml
 [workspace.metadata.dylint]
 libraries = [
-    { git = "https://github.com/sonyinteractive/async-vet-lints", tag = "v0.2.0", pattern = "." },
+    { git = "https://github.com/sonyinteractive/async-vet-lints", tag = "v0.3.0", pattern = "." },
 ]
 ```
 
@@ -134,21 +183,11 @@ If your project denies warnings, for example with `warnings = "deny"` under `[li
 findings fail the build. To see them as warnings instead, prefix either command with
 `DYLINT_RUSTFLAGS="--force-warn async_vet_may_block --force-warn async_vet_may_panic"`.
 
-**3. Check the setup.** The example crate in this repository reports 6 warnings:
+To use a checkout of this repository instead, replace the `--git`, `--tag`, and `--pattern`
+options with `--path /path/to/async-vet-lints`, or the `git`, `tag`, and `pattern` keys with
+`path`.
 
-```bash
-git clone --branch v0.2.0 https://github.com/sonyinteractive/async-vet-lints
-cd async-vet-lints/examples/standalone
-cargo +nightly-2026-08-20 dylint --path ../.. -- --all-targets
-```
-
-A run without findings is not proof that nothing blocks; see
-[What it does not see](#what-it-does-not-see).
-
-### In CI
-
-Findings are warnings. Deny them to fail the build, and warn on locks to review them. With the
-library declared in `Cargo.toml`:
+Deny the lints to fail CI:
 
 ```bash
 DYLINT_RUSTFLAGS="-D async_vet_may_block -D async_vet_may_panic -W async_vet_std_lock" \
@@ -323,8 +362,9 @@ of the crate being linted and for items of its dependencies. Generic arguments a
 `my_crate::Pool::get` and `my_crate::Pool::<T>::get`, as printed in diagnostics, are equivalent.
 
 **File changes.** Malformed TOML, unknown keys, and invalid values are compilation errors. Edits to
-`async_vet.toml` re-run the lint on the next build. After adding the file to a workspace that was
-already linted without one, run `cargo clean` once.
+`async_vet.toml` re-run the lint on the next build. With `cargo dylint`, after adding the file to a
+workspace that was already linted without one, run `cargo clean` once; `cargo async-vet` notices
+added, moved, and deleted files itself.
 
 **Summaries.** Cross-crate summaries are experimental and record one sink per function for each
 lint. Files in an older summary format, such as those written by 0.1.0, are ignored. Files that an
@@ -332,7 +372,8 @@ older release wrote in the current format are still read, even if that release d
 sinks. After an upgrade, delete the summaries directory or set a new `summaries_dir`, run
 `cargo clean`, and lint the workspace again, so that every crate writes a new summary. Until then,
 findings that depend on a missing summary are absent, and findings from stale files remain. Do not
-share a summaries directory between lint versions.
+share a summaries directory between lint versions. `cargo async-vet` cannot tell whether summaries
+are current, so it refuses to check a crate that turns them on; use `cargo dylint` for them.
 
 </details>
 
