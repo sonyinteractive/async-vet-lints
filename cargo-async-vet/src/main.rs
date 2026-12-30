@@ -20,7 +20,7 @@ use crate::{
 };
 use anyhow::Result;
 use clap::Parser;
-use std::{ffi::OsString, process::ExitCode};
+use std::{ffi::OsString, path::Path, process::ExitCode};
 
 /// Must match the `dylint` pin in `Cargo.toml`.
 pub const DYLINT_VERSION: &str = "6.4.0";
@@ -54,28 +54,55 @@ fn main() -> ExitCode {
 
 fn run_check(args: &CheckArgs, ui: &Ui) -> ExitCode {
     let outcome = check::run(args, ui);
+    let mut code = outcome.status.exit_code();
     if let Err(error) = check::write(&outcome, args.format, Some(args.fail_on), ui) {
         ui.error(&format!("could not write the report: {error}"));
-        return ExitCode::from(2);
+        code = 2;
     }
-    ExitCode::from(outcome.status.exit_code())
+    if let Some(path) = &args.report_file
+        && !write_report_file(path, &outcome, Some(args.fail_on), ui)
+    {
+        code = 2;
+    }
+    ExitCode::from(code)
+}
+
+/// Writes the `--report-file`, or says why it couldn't.
+fn write_report_file(
+    path: &Path,
+    outcome: &Outcome,
+    fail_on: Option<cli::FailOn>,
+    ui: &Ui,
+) -> bool {
+    let result = check::write_file(path, outcome, fail_on);
+    if let Err(error) = &result {
+        ui.error(&format!(
+            "could not write the report to `{}`: {error}",
+            path.display()
+        ));
+    }
+    result.is_ok()
 }
 
 /// Clap's usage errors exit with 2, as every error does here. With `--format json`, stdout still
-/// gets a report.
+/// gets a report, and so does a `--report-file`.
 fn argument_error(args: &[OsString], error: clap::Error) -> ExitCode {
-    let wants_json = args
-        .windows(2)
-        .any(|pair| pair[0] == "--format" && pair[1] == "json")
-        || args.iter().any(|arg| arg == "--format=json");
+    let wants_json = requested_value(args, "--format").is_some_and(|format| format == "json");
+    let report_file = requested_value(args, "--report-file");
     let code = error.exit_code();
-    if wants_json && code != 0 {
+    if (wants_json || report_file.is_some()) && code != 0 {
         let outcome = Outcome::error(
             "arguments",
             &anyhow::anyhow!("{}", argument_message(&error)),
         );
         let _ = error.print();
-        let _ = check::write(&outcome, Format::Json, requested_fail_on(args), &Ui::new());
+        let fail_on = requested_fail_on(args);
+        if wants_json {
+            let _ = check::write(&outcome, Format::Json, fail_on, &Ui::new());
+        }
+        if let Some(path) = report_file {
+            write_report_file(Path::new(path), &outcome, fail_on, &Ui::new());
+        }
         return ExitCode::from(2);
     }
     let _ = error.print();
@@ -102,16 +129,34 @@ fn argument_message(error: &clap::Error) -> String {
 
 /// The `--fail-on` policy among arguments clap couldn't parse, if one is given and valid.
 fn requested_fail_on(args: &[OsString]) -> Option<cli::FailOn> {
-    use clap::ValueEnum;
+    requested_value(args, "--fail-on")
+        .and_then(|value| clap::ValueEnum::from_str(value, false).ok())
+}
+
+/// The last value of `flag` among arguments clap couldn't parse, where clap would read one: as
+/// `flag=value`, or as `flag value` if the value doesn't start with `-`, and before any `--`.
+fn requested_value<'a>(args: &'a [OsString], flag: &str) -> Option<&'a str> {
+    let end = args
+        .iter()
+        .position(|arg| arg == "--")
+        .unwrap_or(args.len());
+    let args = &args[..end];
     let mut requested = None;
     for (index, arg) in args.iter().enumerate() {
-        if arg == "--fail-on" {
-            requested = args.get(index + 1).and_then(|value| value.to_str());
-        } else if let Some(value) = arg.to_str().and_then(|arg| arg.strip_prefix("--fail-on=")) {
+        if arg == flag {
+            requested = args
+                .get(index + 1)
+                .and_then(|value| value.to_str())
+                .filter(|value| !value.starts_with('-'));
+        } else if let Some(value) = arg
+            .to_str()
+            .and_then(|arg| arg.strip_prefix(flag))
+            .and_then(|rest| rest.strip_prefix('='))
+        {
             requested = Some(value);
         }
     }
-    requested.and_then(|value| cli::FailOn::from_str(value, false).ok())
+    requested
 }
 
 fn version_text() -> String {
@@ -338,6 +383,24 @@ mod tests {
             None
         );
         assert_eq!(requested_fail_on(&args(&["cargo-async-vet"])), None);
+        let report_file =
+            |list: &[&str]| requested_value(&args(list), "--report-file").map(str::to_string);
+        assert_eq!(
+            report_file(&["cargo-async-vet", "--report-file", "--frob"]),
+            None
+        );
+        assert_eq!(
+            report_file(&["cargo-async-vet", "--", "--report-file", "r.json"]),
+            None
+        );
+        assert_eq!(
+            report_file(&["cargo-async-vet", "--report-file-x=r.json"]),
+            None
+        );
+        assert_eq!(
+            report_file(&["cargo-async-vet", "--report-file=-r.json"]).as_deref(),
+            Some("-r.json")
+        );
 
         let error = Cli::try_parse_from(&given).unwrap_err();
         assert_eq!(

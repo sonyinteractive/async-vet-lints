@@ -61,6 +61,10 @@ pub struct CheckArgs {
     #[arg(long, value_enum, default_value_t, help_heading = "Report")]
     pub fail_on: FailOn,
 
+    /// Also write the JSON report to this file, whatever the format.
+    #[arg(long, value_name = "PATH", help_heading = "Report")]
+    pub report_file: Option<PathBuf>,
+
     /// Set an async-vet lint to warn.
     #[arg(
         short = 'W',

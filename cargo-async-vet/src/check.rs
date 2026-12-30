@@ -12,7 +12,10 @@ use crate::{
 };
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
-use std::io::{BufRead, BufReader, Write};
+use std::{
+    io::{BufRead, BufReader, Write},
+    path::Path,
+};
 
 /// The report, before it is written.
 pub struct Outcome {
@@ -320,26 +323,8 @@ pub fn write(
 ) -> std::io::Result<()> {
     match format {
         Format::Json => {
-            let report = JsonReport {
-                schema_version: 1,
-                status: outcome.status,
-                complete: outcome.complete,
-                fail_on: fail_on.map(FailOn::as_str),
-                tool: Tool {
-                    cargo_async_vet: env!("CARGO_PKG_VERSION"),
-                    lint: bundle::LINT_VERSION,
-                    bundle: bundle::short_hash(),
-                    dylint: crate::DYLINT_VERSION,
-                    toolchain: bundle::CHANNEL,
-                },
-                summary: &outcome.summary,
-                findings: &outcome.findings,
-                errors: &outcome.errors,
-                notes: &outcome.notes,
-            };
             let mut stdout = std::io::stdout().lock();
-            serde_json::to_writer_pretty(&mut stdout, &report)?;
-            writeln!(stdout)?;
+            stdout.write_all(&json(outcome, fail_on)?)?;
             stdout.flush()
         }
         Format::Human => {
@@ -347,6 +332,34 @@ pub fn write(
             Ok(())
         }
     }
+}
+
+/// Writes the JSON report to `path`, for `--report-file`.
+pub fn write_file(path: &Path, outcome: &Outcome, fail_on: Option<FailOn>) -> std::io::Result<()> {
+    std::fs::write(path, json(outcome, fail_on)?)
+}
+
+fn json(outcome: &Outcome, fail_on: Option<FailOn>) -> std::io::Result<Vec<u8>> {
+    let report = JsonReport {
+        schema_version: 1,
+        status: outcome.status,
+        complete: outcome.complete,
+        fail_on: fail_on.map(FailOn::as_str),
+        tool: Tool {
+            cargo_async_vet: env!("CARGO_PKG_VERSION"),
+            lint: bundle::LINT_VERSION,
+            bundle: bundle::short_hash(),
+            dylint: crate::DYLINT_VERSION,
+            toolchain: bundle::CHANNEL,
+        },
+        summary: &outcome.summary,
+        findings: &outcome.findings,
+        errors: &outcome.errors,
+        notes: &outcome.notes,
+    };
+    let mut bytes = serde_json::to_vec_pretty(&report)?;
+    bytes.push(b'\n');
+    Ok(bytes)
 }
 
 fn write_human(outcome: &Outcome, fail_on: FailOn, ui: &Ui) {

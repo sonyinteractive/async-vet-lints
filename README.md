@@ -140,8 +140,44 @@ The exit status is 0 when the check passed, 1 when a finding fails `--fail-on an
 the check could not run or did not finish, so a broken setup never passes. If the project denies
 warnings, with `-D warnings` in `RUSTFLAGS` or in `[lints]`, findings are compiler errors and the
 check exits 2; add `--relax-warnings-policy` to keep them warnings. `--format json` writes a
-report to stdout. See the [`cargo-async-vet` README](cargo-async-vet/README.md) for every option and
-the report format.
+report to stdout, and `--report-file PATH` writes it to a file as well. See the
+[`cargo-async-vet` README](cargo-async-vet/README.md) for every option and the report format.
+
+#### GitHub Actions
+
+This repository is also a GitHub Action. It builds `cargo-async-vet` from the same release, caches
+it with the lint and Dylint's driver (about 50 MB), shows each finding as an annotation, and lists
+them in the job summary:
+
+```yaml
+jobs:
+  async-vet:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: sonyinteractive/async-vet-lints@v0.3.1
+        with:
+          fail-on: any
+          warn: async_vet_std_lock
+```
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `working-directory` | `.` | Where to run, relative to the repository. Cargo finds the workspace from there. |
+| `workspace`, `all-targets` | `true` | `--workspace`, `--all-targets`. |
+| `features`, `all-features` | | `--features`, `--all-features`. |
+| `fail-on` | `never` | `any` fails the step when there are findings. Errors and incomplete checks always fail it. |
+| `warn`, `allow` | | async-vet lints for `-W` and `-A`, separated by spaces. |
+| `relax-warnings-policy`, `locked` | `false` | `--relax-warnings-policy`, `--locked`. |
+| `cache` | `true` | Save and restore the tool, the lint and the driver with GitHub's cache. On a self-hosted runner, they also stay in `~/.cache/async-vet-action`. |
+
+The outputs are `status` (`passed`, `violations`, or `error`), `findings`, the number of findings,
+and `report`, the path of the JSON report. The Action runs on x86_64 Linux runners with rustup,
+as GitHub's Ubuntu runners are. It installs the pinned nightly in each run, and the first run takes
+a few minutes longer to build the rest. It builds the code it checks, so don't run it on
+`pull_request_target`.
 
 ### With `cargo dylint`
 

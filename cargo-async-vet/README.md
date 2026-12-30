@@ -5,7 +5,8 @@ workspace: blocking calls, `std::sync` locks and Tokio runtime panics reachable 
 One install, no `cargo-dylint`, a stable exit status, and an optional JSON report.
 
 ```bash
-cargo install cargo-async-vet --locked
+rustup toolchain install 1.98.0 --profile minimal
+cargo +1.98.0 install cargo-async-vet --locked
 cargo async-vet --workspace --all-targets
 ```
 
@@ -39,6 +40,7 @@ cargo async-vet --workspace --all-targets
 cargo async-vet -p server --features tls
 cargo async-vet --workspace --fail-on any # exit 1 on any finding
 cargo async-vet --workspace --format json > async-vet.json
+cargo async-vet --workspace --report-file async-vet.json # the usual output, and the report
 cargo async-vet doctor                    # what is installed, and the workspace's configs
 ```
 
@@ -49,6 +51,7 @@ cargo async-vet doctor                    # what is installed, and the workspace
 | `--features`, `--all-features`, `--no-default-features` | Feature selection, read by Cargo. |
 | `--fail-on never\|any` | `never` (default) reports findings and exits 0; `any` exits 1 if there is one. |
 | `--format human\|json` | `json` writes one object to stdout and everything else to stderr. |
+| `--report-file PATH` | Also write the JSON report to `PATH`, whatever the format. The diagnostics still go to stderr. |
 | `-W LINT`, `-A LINT` | Warn on or allow one of the async-vet lints, such as `-W async_vet_std_lock`. |
 | `--relax-warnings-policy` | Undo a command-line `-D warnings` (from `RUSTFLAGS` or `[lints]`) for this check, so findings stay warnings. |
 | `--locked`, `--frozen`, `--offline` | As in Cargo. With `--offline` or `--frozen`, the toolchain and Dylint's driver aren't installed; the lint can still be built from Cargo's local cache. Anything else missing is an error. |
@@ -67,29 +70,30 @@ happens when the project's own lint settings deny warnings, as `-D warnings` in 
 
 ## CI
 
-Cache `$ASYNC_VET_HOME`: about 45 MB, the lint and Dylint's driver. The nightly is installed
-through rustup on each run unless the image has it; `cargo async-vet setup` in the image build
-installs everything ahead of time. The cache is valid for one image: the driver links to the
-toolchain under `$RUSTUP_HOME`. A GitLab job, in an image with rustup, a C linker, and `jq`:
+On GitHub, use the
+[GitHub Action](https://github.com/sonyinteractive/async-vet-lints#github-actions), which
+does what follows and annotates the findings.
+
+Elsewhere, cache `$ASYNC_VET_HOME`: about 45 MB, the lint and Dylint's driver. The nightly is
+installed through rustup on each run unless the image has it; `cargo async-vet setup` in the image
+build installs everything ahead of time. The cache is valid for one image: the driver links to the
+toolchain under `$RUSTUP_HOME`. A GitLab job, in an image with rustup and a C linker:
 
 ```yaml
 async-vet:
   variables:
     ASYNC_VET_HOME: $CI_PROJECT_DIR/.async-vet/home
   cache:
-    key: async-vet-0.3.0-image1 # change the last part with the image
+    key: async-vet-0.3.1-image1 # change the last part with the image
     paths: [.async-vet/]
   script:
     - |
       if [ ! -x .async-vet/bin/cargo-async-vet ]; then
         rustup toolchain install 1.98.0 --profile minimal
-        cargo +1.98.0 install --locked --root .async-vet cargo-async-vet --version '=0.3.0'
+        cargo +1.98.0 install --locked --root .async-vet cargo-async-vet --version '=0.3.1'
       fi
     - export PATH="$CI_PROJECT_DIR/.async-vet/bin:$PATH"
-    - status=0; cargo async-vet --workspace --all-targets --locked --format json > async-vet.json || status=$?
-    - |
-      jq -r '.findings[] | "\(.caller.file):\(.caller.start[0]): \(.message)"' async-vet.json || true
-    - exit $status
+    - cargo async-vet --workspace --all-targets --locked --report-file async-vet.json
   artifacts:
     when: always
     paths: [async-vet.json]
@@ -119,7 +123,8 @@ files Cargo doesn't track, so a check can't show they were current. Use `cargo d
 
 ## JSON
 
-A first run of `cargo async-vet --all-targets --fail-on any --format json` on the
+`--format json` writes this object to stdout, and `--report-file` to a file. A first run of
+`cargo async-vet --all-targets --fail-on any --format json` on the
 [example crate](https://github.com/sonyinteractive/async-vet-lints/tree/main/examples/standalone),
 with only the first of its six findings:
 

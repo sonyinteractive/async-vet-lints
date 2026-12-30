@@ -45,7 +45,10 @@ manifest and lockfile. When the lint's dependencies, version, or edition change,
 `cargo-async-vet` tests check that they agree. Then regenerate the bundle's lockfile from the
 repository root with `cargo-async-vet/scripts/update-lint-bundle.sh`.
 
-Maintainers run the same checks before merging a pull request.
+The GitHub Action is `action.yml` with `action/`. CI runs it on the example crate and on the
+projects in `.github/action-tests/`, and checks its outputs.
+
+CI runs these checks on every pull request.
 
 ## Reporting issues
 

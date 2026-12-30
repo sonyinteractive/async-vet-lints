@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.1 (unreleased)
+
+### Added
+
+- A GitHub Action: `uses: sonyinteractive/async-vet-lints@v0.3.1`. It builds `cargo-async-vet`
+  from the same release, caches it with the lint and Dylint's driver, annotates findings, and
+  lists them in the job summary. `fail-on: any` fails the step on findings.
+- `cargo async-vet --report-file PATH` also writes the JSON report to a file, while the usual
+  output, with the diagnostics and any compiler errors, goes to stderr.
+
+### Fixed
+
+- The `cargo-async-vet` README installs with `cargo +1.98.0`, which it needs.
+
 ## 0.3.0
 
 ### Added

@@ -124,6 +124,45 @@ fn json_argument_errors_keep_the_policy_and_name_the_argument() {
 }
 
 #[test]
+fn a_report_file_gets_the_report_when_the_arguments_are_wrong() {
+    let fixture = Fixture::new();
+    let file = fixture.path().join("report.json");
+    let output = fixture
+        .command()
+        .args(["--fail-on", "any", "--frob", "--report-file"])
+        .arg(&file)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    let report: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    assert_eq!(report["fail_on"], "any");
+    assert_eq!(report["errors"][0]["kind"], "arguments");
+
+    // A file that can't be written is an error too, after the report on stderr.
+    let missing = fixture.path().join("missing/report.json");
+    let output = fixture
+        .command()
+        .args(["--frob", "--report-file"])
+        .arg(&missing)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("could not write the report to"), "{stderr}");
+    let output = fixture
+        .command()
+        .args(["-W", "async_vet_nonexistent", "--report-file"])
+        .arg(&missing)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("names no async-vet lint"), "{stderr}");
+    assert!(stderr.contains("could not write the report to"), "{stderr}");
+}
+
+#[test]
 fn doctor_fails_for_a_manifest_cargo_cannot_read() {
     let fixture = Fixture::new();
     fs::write(fixture.path().join("Cargo.toml"), "[workspace\n").unwrap();
@@ -226,6 +265,49 @@ fn a_value_that_looks_like_a_flag_stays_a_value() {
     assert!(
         errors.contains("no bin target named `--release`"),
         "{errors}"
+    );
+}
+
+#[test]
+#[ignore = "needs the pinned nightly"]
+fn a_report_file_comes_with_the_human_report() {
+    let fixture = Fixture::new();
+    let file = fixture.path().join("report.json");
+    let output = fixture
+        .command()
+        .args(["-p", "helper", "--fail-on", "any", "--report-file"])
+        .arg(&file)
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(output.stdout.is_empty());
+    assert!(stderr.contains("warning: Async context"), "{stderr}");
+    let report: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    assert_eq!(report["status"], "violations");
+    assert_eq!(packages_with_findings(&report), ["helper"]);
+
+    // Compiler errors are shown in full, which the report alone doesn't do.
+    fs::write(
+        fixture.path().join("clean/src/lib.rs"),
+        "pub fn broken() -> u32 {\n    \"text\"\n}\n",
+    )
+    .unwrap();
+    let output = fixture
+        .command()
+        .args(["-p", "clean", "--report-file"])
+        .arg(&file)
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(2), "{stderr}");
+    assert!(stderr.contains("error[E0308]"), "{stderr}");
+    assert!(stderr.contains("clean/src/lib.rs:2:5"), "{stderr}");
+    let report: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    assert_eq!(report["status"], "error");
+    assert!(
+        error_messages(&report).contains("mismatched types"),
+        "{report}"
     );
 }
 
