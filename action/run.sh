@@ -62,31 +62,26 @@ prepare() {
     want_bool locked "$INPUT_LOCKED"
     want_bool cache "$INPUT_CACHE"
 
-    # The tool is built from the action's own revision, so the key covers its sources, which
-    # include the lint's through the bundle's links. The driver links to the nightly by its path
-    # under rustup's home. GitHub's runners name their image; elsewhere, the distribution stands
-    # for the C library the tool links to.
-    local os=${ImageOS:-} id
-    if [ -z "$os" ]; then
-        os=$(sed -n 's/^\(ID\|VERSION_ID\)=//p' /etc/os-release 2>/dev/null | tr -d '"' | paste -sd- -) || true
-    fi
+    # The tool is built from the action's own revision, so its directory is named after its
+    # sources, which include the lint's through the bundle's links. The driver links to the nightly
+    # by its path under rustup's home.
+    local id
     id=$({
         cd "$action_dir" && find -L cargo-async-vet -name target -prune -o -type f -print0 |
             LC_ALL=C sort -z | xargs -0 sha256sum
         echo "${RUSTUP_HOME:-$HOME/.rustup}"
     } | sha256sum | cut -c1-16)
-    # Without the cache, everything is built in the job's temporary directory, still one directory
-    # per revision.
+    # Without the cache, everything is built in the job's temporary directory.
     if [ "$INPUT_CACHE" = false ]; then
         output dir "${RUNNER_TEMP:?}/async-vet-action/$id"
     else
-        output key "async-vet-1-${os:-linux}-x64-$id"
         output dir "$HOME/.cache/async-vet-action/$id"
     fi
 }
 
 install() {
-    if [ ! -x "$bin" ]; then
+    # A tool restored from a cache of another image may not run there.
+    if ! "$bin" -V >/dev/null 2>&1; then
         echo "::group::Install cargo-async-vet"
         rustup toolchain install 1.98.0 --profile minimal
         # From a directory of its own, so the checked project's Cargo configuration doesn't apply.

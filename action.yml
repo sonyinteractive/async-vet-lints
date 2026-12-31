@@ -40,9 +40,10 @@ inputs:
     default: 'false'
   cache:
     description: >-
-      Keep the tool, the lint and the Dylint driver in `~/.cache/async-vet-action` and in GitHub's
-      cache. With `false`, they are built in the job's temporary directory. The nightly toolchain
-      is installed through rustup in each run unless the runner has it.
+      Keep the tool, the lint and the Dylint driver in `~/.cache/async-vet-action`, where later runs
+      on the same runner, or an `actions/cache` step of the workflow, find them. With `false`, they
+      are built in the job's temporary directory. The nightly toolchain is installed through rustup
+      unless the runner has it.
     default: 'true'
 
 # Steps that fail before the check reports leave `error`, 0 and no report.
@@ -74,25 +75,10 @@ runs:
         INPUT_LOCKED: ${{ inputs.locked }}
         INPUT_CACHE: ${{ inputs.cache }}
 
-    - id: restore
-      if: inputs.cache == 'true'
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ${{ steps.prepare.outputs.dir }}
-        key: ${{ steps.prepare.outputs.key }}
-
     - shell: bash
       run: '"$GITHUB_ACTION_PATH/action/run.sh" install'
       env:
         ASYNC_VET_ACTION_DIR: ${{ steps.prepare.outputs.dir }}
-
-    # Saved now, because a check that fails on findings fails the job, and a job's cache is saved
-    # only when it succeeds.
-    - if: inputs.cache == 'true' && steps.restore.outputs.cache-hit != 'true'
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ${{ steps.prepare.outputs.dir }}
-        key: ${{ steps.prepare.outputs.key }}
 
     - id: check
       shell: bash
