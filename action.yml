@@ -1,0 +1,111 @@
+name: async-vet
+description: Find blocking calls and Tokio runtime panics reachable from async Rust code, with call chains.
+author: Sony Interactive Entertainment
+branding:
+  icon: alert-triangle
+  color: orange
+
+inputs:
+  working-directory:
+    description: The directory to check from, relative to the repository. Cargo finds the workspace from there.
+    default: .
+  workspace:
+    description: Check every workspace member (`--workspace`). With `false`, Cargo's default members.
+    default: 'true'
+  all-targets:
+    description: Check tests, examples and benchmarks as well (`--all-targets`).
+    default: 'true'
+  features:
+    description: Features to enable, separated by spaces or commas (`--features`).
+    default: ''
+  all-features:
+    description: Enable all features (`--all-features`).
+    default: 'false'
+  fail-on:
+    description: >-
+      `never` reports findings without failing; `any` fails the step when there are findings.
+      Errors and incomplete checks always fail it.
+    default: never
+  warn:
+    description: async-vet lints to set to warn, separated by spaces, such as `async_vet_std_lock` (`-W`).
+    default: ''
+  allow:
+    description: async-vet lints to allow, separated by spaces (`-A`).
+    default: ''
+  relax-warnings-policy:
+    description: Undo a command-line `-D warnings` for this check, so findings stay warnings (`--relax-warnings-policy`).
+    default: 'false'
+  locked:
+    description: Require `Cargo.lock` to be up to date (`--locked`).
+    default: 'false'
+  cache:
+    description: >-
+      Keep the tool, the lint and the Dylint driver in `~/.cache/async-vet-action` and in GitHub's
+      cache. With `false`, they are built in the job's temporary directory. The nightly toolchain
+      is installed through rustup in each run unless the runner has it.
+    default: 'true'
+
+# Steps that fail before the check reports leave `error`, 0 and no report.
+outputs:
+  status:
+    description: '`passed`, `violations` or `error`.'
+    value: ${{ steps.check.outputs.status || 'error' }}
+  findings:
+    description: The number of findings.
+    value: ${{ steps.check.outputs.findings || '0' }}
+  report:
+    description: >-
+      The path of the JSON report, as `cargo async-vet --format json` writes it. Empty when the
+      Action failed before the check wrote one.
+    value: ${{ steps.check.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - id: prepare
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/action/run.sh" prepare'
+      env:
+        INPUT_WORKSPACE: ${{ inputs.workspace }}
+        INPUT_ALL_TARGETS: ${{ inputs.all-targets }}
+        INPUT_ALL_FEATURES: ${{ inputs.all-features }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_RELAX_WARNINGS_POLICY: ${{ inputs.relax-warnings-policy }}
+        INPUT_LOCKED: ${{ inputs.locked }}
+        INPUT_CACHE: ${{ inputs.cache }}
+
+    - id: restore
+      if: inputs.cache == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.prepare.outputs.dir }}
+        key: ${{ steps.prepare.outputs.key }}
+
+    - shell: bash
+      run: '"$GITHUB_ACTION_PATH/action/run.sh" install'
+      env:
+        ASYNC_VET_ACTION_DIR: ${{ steps.prepare.outputs.dir }}
+
+    # Saved now, because a check that fails on findings fails the job, and a job's cache is saved
+    # only when it succeeds.
+    - if: inputs.cache == 'true' && steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.prepare.outputs.dir }}
+        key: ${{ steps.prepare.outputs.key }}
+
+    - id: check
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/action/run.sh" check'
+      env:
+        ASYNC_VET_ACTION_DIR: ${{ steps.prepare.outputs.dir }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        INPUT_WORKSPACE: ${{ inputs.workspace }}
+        INPUT_ALL_TARGETS: ${{ inputs.all-targets }}
+        INPUT_FEATURES: ${{ inputs.features }}
+        INPUT_ALL_FEATURES: ${{ inputs.all-features }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_WARN: ${{ inputs.warn }}
+        INPUT_ALLOW: ${{ inputs.allow }}
+        INPUT_RELAX_WARNINGS_POLICY: ${{ inputs.relax-warnings-policy }}
+        INPUT_LOCKED: ${{ inputs.locked }}
