@@ -38,24 +38,28 @@ def finding_annotation($repo; $root):
         end;
       finding_text);
 
-# Errors of the check first, then findings, at most `$max` of each annotation type.
-def annotations($repo; $root; $max):
+# Errors of the check first, then findings, at most `$limit` of each annotation type. A parameter
+# named `$max` would also stand for `max` in the body.
+def annotations($repo; $root; $limit):
   [.findings[] | select(.level == "error")] as $denied
   | [.findings[] | select(.level != "error")] as $warned
-  | ([$max - (.errors | length), 0] | max) as $room
-  | (.errors[:$max][] | annotation("error"; ["title=" + ("async-vet (\(.kind))" | command_property)]; .message)),
+  | (.errors | length) as $errors
+  | ([$limit - $errors, 0] | max) as $room
+  | (.errors[:$limit][] | annotation("error"; ["title=" + ("async-vet (\(.kind))" | command_property)]; .message)),
     ($denied[:$room][] | finding_annotation($repo; $root)),
-    ($warned[:$max][] | finding_annotation($repo; $root)),
-    ((.errors | length) + (.findings | length)
-      - ([.errors | length, $max] | min) - ([$denied | length, $room] | min) - ([$warned | length, $max] | min)
+    ($warned[:$limit][] | finding_annotation($repo; $root)),
+    ($errors + (.findings | length)
+      - ([$errors, $limit] | min) - ([$denied | length, $room] | min) - ([$warned | length, $limit] | min)
       | select(. > 0)
       | annotation("notice"; ["title=async-vet"]; "\(.) more errors and findings aren't annotated; the step's log shows them all"));
 
-def cell: gsub("\\|"; "\\|") | gsub("[\r\n]+"; " ");
-def code: "`" + (cell | gsub("`"; "'")) + "`";
+# Text from the report is shown literally, and cut to `$n` characters of at most 4 bytes each, so
+# that a summary stays well under GitHub's limit of 1 MiB per step.
+def clip($n): if length > $n then .[:$n - 1] + "…" else . end;
+def code($n): "`" + (clip($n) | gsub("[\r\n]+"; " ") | gsub("`"; "'") | gsub("\\|"; "\\|")) + "`";
 
-# Markdown sections, separated by blank lines.
-def summary($repo; $root; $max):
+# Markdown sections, separated by blank lines, with at most `$limit` errors and `$limit` findings.
+def summary($repo; $root; $limit):
   (.fail_on // "never") as $fail_on
   | [
       "## async-vet",
@@ -72,15 +76,16 @@ def summary($repo; $root; $max):
           end
       else empty
       end,
-      (.errors | select(length > 0) | map("- \(.kind): \(.message | cell)") | join("\n")),
+      (.errors | select(length > 0) | .[:$limit] | map("- \(.kind): \(.message | code(500))") | join("\n")),
+      (.errors | length - $limit | select(. > 0) | "\(.) more errors are in the step's log."),
       (.findings | select(length > 0) | [
         "| Rule | Location | Async context | Operation | Call chain |",
         "| --- | --- | --- | --- | --- |",
-        (.[:$max][]
+        (.[:$limit][]
           | (if .caller then (.caller.file | repo_path($repo; $root)) // .caller.file else null end) as $file
-          | "| \(.rule | code) | \(if $file then "\($file):\(.caller.start[0])" | code else "" end) "
-            + "| \(.async_context | code) | \(.operation.name | code) | \(.chain | join(" -> ") | code) |")
+          | "| \(.rule | code(200)) | \(if $file then "\($file):\(.caller.start[0])" | code(200) else "" end) "
+            + "| \(.async_context | code(200)) | \(.operation.name | code(200)) | \(.chain | join(" -> ") | code(200)) |")
       ] | join("\n")),
-      (.findings | length - $max | select(. > 0) | "\(.) more findings are in the step's log.")
+      (.findings | length - $limit | select(. > 0) | "\(.) more findings are in the step's log.")
     ]
   | join("\n\n") + "\n";

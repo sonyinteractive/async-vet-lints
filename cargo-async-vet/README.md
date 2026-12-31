@@ -51,7 +51,7 @@ cargo async-vet doctor                    # what is installed, and the workspace
 | `--features`, `--all-features`, `--no-default-features` | Feature selection, read by Cargo. |
 | `--fail-on never\|any` | `never` (default) reports findings and exits 0; `any` exits 1 if there is one. |
 | `--format human\|json` | `json` writes one object to stdout and everything else to stderr. |
-| `--report-file PATH` | Also write the JSON report to `PATH`, whatever the format. The diagnostics still go to stderr. |
+| `--report-file PATH` | Also write the JSON report to `PATH`, whatever the format. The diagnostics still go to stderr. If the file can't be written, the check fails with an error of kind `report`. |
 | `-W LINT`, `-A LINT` | Warn on or allow one of the async-vet lints, such as `-W async_vet_std_lock`. |
 | `--relax-warnings-policy` | Undo a command-line `-D warnings` (from `RUSTFLAGS` or `[lints]`) for this check, so findings stay warnings. |
 | `--locked`, `--frozen`, `--offline` | As in Cargo. With `--offline` or `--frozen`, the toolchain and Dylint's driver aren't installed; the lint can still be built from Cargo's local cache. Anything else missing is an error. |
@@ -170,7 +170,7 @@ with only the first of its six findings:
 - `paths` lists every path the diagnostic shows, the first one included.
 - A finding a library's normal and test builds both report appears once, with both in `targets`.
 - `errors` explains `status: "error"`, with a `kind`: `arguments`, `setup`, `compiler`, `cargo`,
-  `dylint`, or `incomplete`. A `cargo` error is Cargo rejecting the selection, with its message, or
+  `dylint`, `incomplete`, or `report`, when the `--report-file` couldn't be written. A `cargo` error is Cargo rejecting the selection, with its message, or
   Cargo failing without a compiler error, such as in a build script; that is described only in
   Cargo's output on stderr.
 - `fail_on` is `null` when the arguments couldn't be read.

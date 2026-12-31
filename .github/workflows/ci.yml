@@ -82,9 +82,38 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
-      # Installs the pinned nightly and builds the lint and the Dylint driver.
+      # The ignored tests share the pinned nightly, the lint and the driver. One process installs
+      # them first: tests that install the nightly at the same time can break rustup's install.
+      - name: Set up the pinned nightly, the lint and the driver
+        run: cargo run --locked -- setup
       - run: cargo test --locked -- --ignored
       - run: cargo package --locked
+
+  # The README's quick start, with this revision, on a runner without Dylint's tools.
+  quick-start:
+    name: Quick start
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: async-vet-lints
+          persist-credentials: false
+
+      - name: Install cargo-async-vet from the checkout
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          cd async-vet-lints && cargo +1.98.0 install --locked --path cargo-async-vet
+
+      - name: Check the example
+        run: |
+          if command -v dylint-link; then
+            echo "::error::dylint-link is installed, so this doesn't test the quick start"
+            exit 1
+          fi
+          cargo async-vet --manifest-path async-vet-lints/examples/standalone/Cargo.toml \
+            --all-targets --locked 2>&1 | tee "$RUNNER_TEMP/quick-start.log"
+          grep -q ': 6 findings (async_vet_may_block: 6)$' "$RUNNER_TEMP/quick-start.log"
 
   action:
     name: GitHub Action
@@ -93,53 +122,86 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: source
           persist-credentials: false
 
-      - name: Copy an example to a path with a space
-        run: mkdir "work dir" && cp -R examples/standalone "work dir/"
+      # The projects to check sit next to the checkout, as a consumer's would. Inside it, they
+      # would inherit its Cargo configuration, which links with `dylint-link`.
+      - name: Lay out the projects to check
+        run: |
+          mkdir "work dir" action-tests
+          cp -R source/examples/standalone standalone
+          cp -R source/examples/standalone "work dir/"
+          cp -R source/.github/action-tests/clean source/.github/action-tests/broken action-tests/
+
+      - name: Test the annotations and the job summary
+        run: source/.github/action-tests/report.sh
 
       - id: findings
-        uses: ./
+        uses: ./source
         continue-on-error: true
         with:
           working-directory: work dir/standalone
 
       - id: strict
-        uses: ./
+        uses: ./source
         continue-on-error: true
         with:
-          working-directory: examples/standalone
+          working-directory: standalone
           fail-on: any
           warn: async_vet_std_lock
 
       - id: clean
-        uses: ./
+        uses: ./source
         continue-on-error: true
         with:
-          working-directory: .github/action-tests/clean
+          working-directory: action-tests/clean
 
       - id: broken
-        uses: ./
+        uses: ./source
         continue-on-error: true
         with:
-          working-directory: .github/action-tests/broken
+          working-directory: action-tests/broken
+
+      - id: outside
+        uses: ./source
+        continue-on-error: true
+        with:
+          working-directory: ..
+
+      - id: invalid
+        uses: ./source
+        continue-on-error: true
+        with:
+          fail-on: sometimes
 
       - name: Check the results
         env:
           RESULTS: |
-            findings ${{ steps.findings.outcome }} ${{ steps.findings.outputs.status }} ${{ steps.findings.outputs.findings }} ${{ steps.findings.outputs.report }}
-            strict ${{ steps.strict.outcome }} ${{ steps.strict.outputs.status }} ${{ steps.strict.outputs.findings }} ${{ steps.strict.outputs.report }}
-            clean ${{ steps.clean.outcome }} ${{ steps.clean.outputs.status }} ${{ steps.clean.outputs.findings }} ${{ steps.clean.outputs.report }}
-            broken ${{ steps.broken.outcome }} ${{ steps.broken.outputs.status }} ${{ steps.broken.outputs.findings }} ${{ steps.broken.outputs.report }}
+            findings|${{ steps.findings.outcome }}|${{ steps.findings.outputs.status }}|${{ steps.findings.outputs.findings }}|${{ steps.findings.outputs.report }}
+            strict|${{ steps.strict.outcome }}|${{ steps.strict.outputs.status }}|${{ steps.strict.outputs.findings }}|${{ steps.strict.outputs.report }}
+            clean|${{ steps.clean.outcome }}|${{ steps.clean.outputs.status }}|${{ steps.clean.outputs.findings }}|${{ steps.clean.outputs.report }}
+            broken|${{ steps.broken.outcome }}|${{ steps.broken.outputs.status }}|${{ steps.broken.outputs.findings }}|${{ steps.broken.outputs.report }}
+            outside|${{ steps.outside.outcome }}|${{ steps.outside.outputs.status }}|${{ steps.outside.outputs.findings }}|${{ steps.outside.outputs.report }}
+            invalid|${{ steps.invalid.outcome }}|${{ steps.invalid.outputs.status }}|${{ steps.invalid.outputs.findings }}|${{ steps.invalid.outputs.report }}
+        # The last field is whether there is a valid report.
         run: |
-          expected='findings success passed 6
-          strict failure violations 8
-          clean success passed 0
-          broken failure error 0'
-          actual=$(while read -r name outcome status findings report; do
-            [ -z "$name" ] && continue
-            jq -e '.schema_version == 1' "$report" >/dev/null || echo "$name: no report at $report"
-            echo "$name $outcome $status $findings"
+          expected='findings|success|passed|6|report
+          strict|failure|violations|8|report
+          clean|success|passed|0|report
+          broken|failure|error|0|report
+          outside|failure|error|0|
+          invalid|failure|error|0|'
+          actual=$(while IFS='|' read -r name outcome status findings report; do
+            [ -n "$name" ] || continue
+            if [ -n "$report" ]; then
+              if jq -e '.schema_version == 1' "$report" >/dev/null; then
+                report=report
+              else
+                report="no valid report at $report"
+              fi
+            fi
+            echo "$name|$outcome|$status|$findings|$report"
           done <<<"$RESULTS")
           echo "$actual"
           [ "$actual" = "$expected" ]

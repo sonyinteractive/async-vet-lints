@@ -8,10 +8,13 @@
   from the same release, caches it with the lint and Dylint's driver, annotates findings, and
   lists them in the job summary. `fail-on: any` fails the step on findings.
 - `cargo async-vet --report-file PATH` also writes the JSON report to a file, while the usual
-  output, with the diagnostics and any compiler errors, goes to stderr.
+  output, with the diagnostics and any compiler errors, goes to stderr. If the file can't be
+  written, the check fails with an error of kind `report`.
 
 ### Fixed
 
+- The README's quick start checks the example crate from outside the clone. Inside it, the
+  repository's Cargo configuration made the check fail without `dylint-link`.
 - The `cargo-async-vet` README installs with `cargo +1.98.0`, which it needs.
 
 ## 0.3.0

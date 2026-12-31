@@ -53,35 +53,22 @@ fn main() -> ExitCode {
 }
 
 fn run_check(args: &CheckArgs, ui: &Ui) -> ExitCode {
-    let outcome = check::run(args, ui);
-    let mut code = outcome.status.exit_code();
+    let mut outcome = check::run(args, ui);
+    if let Some(path) = &args.report_file {
+        write_report_file(path, &mut outcome, Some(args.fail_on));
+    }
     if let Err(error) = check::write(&outcome, args.format, Some(args.fail_on), ui) {
         ui.error(&format!("could not write the report: {error}"));
-        code = 2;
+        return ExitCode::from(2);
     }
-    if let Some(path) = &args.report_file
-        && !write_report_file(path, &outcome, Some(args.fail_on), ui)
-    {
-        code = 2;
-    }
-    ExitCode::from(code)
+    ExitCode::from(outcome.status.exit_code())
 }
 
-/// Writes the `--report-file`, or says why it couldn't.
-fn write_report_file(
-    path: &Path,
-    outcome: &Outcome,
-    fail_on: Option<cli::FailOn>,
-    ui: &Ui,
-) -> bool {
-    let result = check::write_file(path, outcome, fail_on);
-    if let Err(error) = &result {
-        ui.error(&format!(
-            "could not write the report to `{}`: {error}",
-            path.display()
-        ));
+/// Writes the `--report-file` before the other output, so a failure is part of the result there.
+fn write_report_file(path: &Path, outcome: &mut Outcome, fail_on: Option<cli::FailOn>) {
+    if let Err(error) = check::write_file(path, outcome, fail_on) {
+        outcome.report_not_written(path, &error);
     }
-    result.is_ok()
 }
 
 /// Clap's usage errors exit with 2, as every error does here. With `--format json`, stdout still
@@ -91,17 +78,22 @@ fn argument_error(args: &[OsString], error: clap::Error) -> ExitCode {
     let report_file = requested_value(args, "--report-file");
     let code = error.exit_code();
     if (wants_json || report_file.is_some()) && code != 0 {
-        let outcome = Outcome::error(
+        let mut outcome = Outcome::error(
             "arguments",
             &anyhow::anyhow!("{}", argument_message(&error)),
         );
         let _ = error.print();
         let fail_on = requested_fail_on(args);
+        if let Some(path) = report_file {
+            write_report_file(Path::new(path), &mut outcome, fail_on);
+        }
         if wants_json {
             let _ = check::write(&outcome, Format::Json, fail_on, &Ui::new());
-        }
-        if let Some(path) = report_file {
-            write_report_file(Path::new(path), &outcome, fail_on, &Ui::new());
+        } else {
+            // Clap printed its own error.
+            for error in &outcome.errors[1..] {
+                Ui::new().error(&error.message);
+            }
         }
         return ExitCode::from(2);
     }

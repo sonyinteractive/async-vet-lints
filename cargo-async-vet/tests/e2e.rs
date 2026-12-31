@@ -135,12 +135,21 @@ fn a_report_file_gets_the_report_when_the_arguments_are_wrong() {
         .unwrap();
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
-    let report: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
-    assert_eq!(report["fail_on"], "any");
-    assert_eq!(report["errors"][0]["kind"], "arguments");
+    let written: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    assert_eq!(written["fail_on"], "any");
+    assert_eq!(written["errors"][0]["kind"], "arguments");
 
-    // A file that can't be written is an error too, after the report on stderr.
+    // A file that can't be written is an error too, in the report on stdout or stderr.
     let missing = fixture.path().join("missing/report.json");
+    let output = fixture
+        .command()
+        .args(["--format", "json", "--frob", "--report-file"])
+        .arg(&missing)
+        .output()
+        .unwrap();
+    let (code, report) = report(&output);
+    assert_eq!(code, 2);
+    assert_eq!(report["errors"][1]["kind"], "report", "{report}");
     let output = fixture
         .command()
         .args(["--frob", "--report-file"])
@@ -286,6 +295,28 @@ fn a_report_file_comes_with_the_human_report() {
     let report: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
     assert_eq!(report["status"], "violations");
     assert_eq!(packages_with_findings(&report), ["helper"]);
+
+    // A file that can't be written fails a check that passed or found violations, and the
+    // findings are still reported.
+    let directory = fixture.path().to_str().unwrap();
+    for (package, findings) in [("clean", 0), ("helper", 1)] {
+        let (code, report) = fixture.check(
+            &[
+                "-p",
+                package,
+                "--fail-on",
+                "any",
+                "--report-file",
+                directory,
+            ],
+            &[],
+        );
+        assert_eq!(code, 2, "{report}");
+        assert_eq!(report["status"], "error");
+        assert_eq!(report["complete"], true);
+        assert_eq!(report["errors"][0]["kind"], "report", "{report}");
+        assert_eq!(report["findings"].as_array().unwrap().len(), findings);
+    }
 
     // Compiler errors are shown in full, which the report alone doesn't do.
     fs::write(

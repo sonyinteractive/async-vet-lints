@@ -145,9 +145,9 @@ report to stdout, and `--report-file PATH` writes it to a file as well. See the
 
 #### GitHub Actions
 
-This repository is also a GitHub Action. It builds `cargo-async-vet` from the same release, caches
-it with the lint and Dylint's driver (about 50 MB), shows each finding as an annotation, and lists
-them in the job summary:
+This repository is also a GitHub Action. It builds `cargo-async-vet` from the same release and
+caches it with the lint and Dylint's driver (about 50 MB). It annotates up to 10 errors and 10
+warnings, lists up to 100 findings in the job summary, and shows them all in the step's log:
 
 ```yaml
 jobs:
@@ -157,6 +157,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: sonyinteractive/async-vet-lints@v0.3.1
         with:
           fail-on: any
@@ -165,16 +167,17 @@ jobs:
 
 | Input | Default | Meaning |
 | --- | --- | --- |
-| `working-directory` | `.` | Where to run, relative to the repository. Cargo finds the workspace from there. |
+| `working-directory` | `.` | Where to run, relative to the repository. Cargo finds the workspace from there; it must be in the repository too. |
 | `workspace`, `all-targets` | `true` | `--workspace`, `--all-targets`. |
 | `features`, `all-features` | | `--features`, `--all-features`. |
 | `fail-on` | `never` | `any` fails the step when there are findings. Errors and incomplete checks always fail it. |
 | `warn`, `allow` | | async-vet lints for `-W` and `-A`, separated by spaces. |
 | `relax-warnings-policy`, `locked` | `false` | `--relax-warnings-policy`, `--locked`. |
-| `cache` | `true` | Save and restore the tool, the lint and the driver with GitHub's cache. On a self-hosted runner, they also stay in `~/.cache/async-vet-action`. |
+| `cache` | `true` | Keep the tool, the lint and the driver in `~/.cache/async-vet-action` and in GitHub's cache. With `false`, they are built in the job's temporary directory. |
 
 The outputs are `status` (`passed`, `violations`, or `error`), `findings`, the number of findings,
-and `report`, the path of the JSON report. The Action runs on x86_64 Linux runners with rustup,
+and `report`, the path of the JSON report. If the Action fails before the check writes a report,
+for example on an invalid input, they are `error`, 0, and empty. The Action runs on x86_64 Linux runners with rustup,
 as GitHub's Ubuntu runners are. It installs the pinned nightly in each run, and the first run takes
 a few minutes longer to build the rest. It builds the code it checks, so don't run it on
 `pull_request_target`.

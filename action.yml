@@ -40,20 +40,23 @@ inputs:
     default: 'false'
   cache:
     description: >-
-      Save and restore the tool, the lint and the Dylint driver with GitHub's cache. On a
-      self-hosted runner, they also stay in `~/.cache/async-vet-action`. The nightly toolchain is
-      installed in each run.
+      Keep the tool, the lint and the Dylint driver in `~/.cache/async-vet-action` and in GitHub's
+      cache. With `false`, they are built in the job's temporary directory. The nightly toolchain
+      is installed through rustup in each run unless the runner has it.
     default: 'true'
 
+# Steps that fail before the check reports leave `error`, 0 and no report.
 outputs:
   status:
     description: '`passed`, `violations` or `error`.'
-    value: ${{ steps.check.outputs.status }}
+    value: ${{ steps.check.outputs.status || 'error' }}
   findings:
     description: The number of findings.
-    value: ${{ steps.check.outputs.findings }}
+    value: ${{ steps.check.outputs.findings || '0' }}
   report:
-    description: The path of the JSON report, as `cargo async-vet --format json` writes it.
+    description: >-
+      The path of the JSON report, as `cargo async-vet --format json` writes it. Empty when the
+      Action failed before the check wrote one.
     value: ${{ steps.check.outputs.report }}
 
 runs:

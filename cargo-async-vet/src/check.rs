@@ -45,6 +45,18 @@ impl Outcome {
             notes: Vec::new(),
         }
     }
+
+    /// The `--report-file` couldn't be written: the results stand, but the check fails.
+    pub fn report_not_written(&mut self, path: &Path, error: &std::io::Error) {
+        self.status = Status::Error;
+        self.errors.push(ErrorOut {
+            kind: "report",
+            message: format!(
+                "could not write the report to `{}`: {error}",
+                path.display()
+            ),
+        });
+    }
 }
 
 pub fn run(args: &CheckArgs, ui: &Ui) -> Outcome {

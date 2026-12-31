@@ -27,6 +27,16 @@ output() {
     echo "$1=$2" >>"${GITHUB_OUTPUT:?}"
 }
 
+# Whether the resolved path $2 is $1 or below it.
+inside() {
+    [ "$2" = "$1" ] || case $2 in "$1"/*) true ;; *) false ;; esac
+}
+
+# The manifest Cargo finds from the current directory with toolchain $1, given further arguments.
+locate() {
+    RUSTUP_TOOLCHAIN=$1 RUSTUP_AUTO_INSTALL=0 cargo locate-project "${@:2}" --message-format plain 2>/dev/null
+}
+
 # The tool and its cache of the lint and the Dylint driver, one directory per revision.
 bin=${ASYNC_VET_ACTION_DIR:-}/bin/cargo-async-vet
 export ASYNC_VET_HOME=${ASYNC_VET_ACTION_DIR:-}/home
@@ -53,16 +63,26 @@ prepare() {
     want_bool cache "$INPUT_CACHE"
 
     # The tool is built from the action's own revision, so the key covers its sources, which
-    # include the lint's through the bundle's links. GitHub's runners name their image; elsewhere,
-    # the distribution stands for the C library the tool links to.
-    local os=${ImageOS:-} sources
+    # include the lint's through the bundle's links. The driver links to the nightly by its path
+    # under rustup's home. GitHub's runners name their image; elsewhere, the distribution stands
+    # for the C library the tool links to.
+    local os=${ImageOS:-} id
     if [ -z "$os" ]; then
         os=$(sed -n 's/^\(ID\|VERSION_ID\)=//p' /etc/os-release 2>/dev/null | tr -d '"' | paste -sd- -) || true
     fi
-    sources=$(cd "$action_dir" && find -L cargo-async-vet -name target -prune -o -type f -print0 |
-        LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)
-    output key "async-vet-1-${os:-linux}-x64-$sources"
-    output dir "$HOME/.cache/async-vet-action/$sources"
+    id=$({
+        cd "$action_dir" && find -L cargo-async-vet -name target -prune -o -type f -print0 |
+            LC_ALL=C sort -z | xargs -0 sha256sum
+        echo "${RUSTUP_HOME:-$HOME/.rustup}"
+    } | sha256sum | cut -c1-16)
+    # Without the cache, everything is built in the job's temporary directory, still one directory
+    # per revision.
+    if [ "$INPUT_CACHE" = false ]; then
+        output dir "${RUNNER_TEMP:?}/async-vet-action/$id"
+    else
+        output key "async-vet-1-${os:-linux}-x64-$id"
+        output dir "$HOME/.cache/async-vet-action/$id"
+    fi
 }
 
 install() {
@@ -80,11 +100,32 @@ install() {
 }
 
 check() {
-    local repo
+    # Only a project in the repository is checked, though its build scripts can still reach
+    # anything the runner can.
+    local repo dir
     repo=$(realpath "${GITHUB_WORKSPACE:?}")
-    cd "$repo"
-    cd -- "$INPUT_WORKING_DIRECTORY" 2>/dev/null ||
+    case $INPUT_WORKING_DIRECTORY in
+    /*) fail "input \`working-directory\` must be relative to the repository, not \`$INPUT_WORKING_DIRECTORY\`" ;;
+    esac
+    if ! dir=$(cd "$repo" && realpath -e -- "$INPUT_WORKING_DIRECTORY" 2>/dev/null) || [ ! -d "$dir" ]; then
         fail "working directory \`$INPUT_WORKING_DIRECTORY\` doesn't exist"
+    fi
+    inside "$repo" "$dir" ||
+        fail "working directory \`$INPUT_WORKING_DIRECTORY\` is outside the repository"
+    cd "$dir"
+    # Cargo looks for the package and its workspace upward from there, past the repository if need
+    # be, and either manifest can be a link. If Cargo finds none, the check reports that.
+    local toolchain manifest root=
+    toolchain=$("$bin" -V | sed -n 's/^toolchain //p')
+    if manifest=$(locate "$toolchain"); then
+        inside "$repo" "$(realpath "$manifest")" ||
+            fail "the package manifest of \`$INPUT_WORKING_DIRECTORY\` is outside the repository: \`$manifest\`"
+    fi
+    if manifest=$(locate "$toolchain" --workspace); then
+        inside "$repo" "$(realpath "$manifest")" ||
+            fail "the workspace manifest of \`$INPUT_WORKING_DIRECTORY\` is outside the repository: \`$manifest\`"
+        root=$(realpath "$(dirname "$manifest")")
+    fi
 
     local args=(async-vet --fail-on "$INPUT_FAIL_ON")
     [ "$INPUT_WORKSPACE" = true ] && args+=(--workspace)
@@ -101,7 +142,6 @@ check() {
 
     local report
     report=$(mktemp -p "${RUNNER_TEMP:?}" async-vet-report.XXXXXX.json)
-    output report "$report"
     # The log shows compiler output, which could contain workflow commands, so the runner doesn't
     # read them while the check runs. Its stderr goes to stdout, so none of it comes after the
     # marker that resumes them. The binary is run directly: through rustup's `cargo` proxy, a
@@ -113,26 +153,18 @@ check() {
     printf '\n::%s::\n' "$token"
 
     if ! jq -e '.schema_version == 1' "$report" >/dev/null 2>&1; then
-        output status error
-        output findings 0
         fail "cargo async-vet exited with $status and wrote no report; see its messages above"
     fi
+    output report "$report"
     output status "$(jq -r .status "$report")"
     output findings "$(jq -r .summary.findings "$report")"
 
     # Findings name files relative to the workspace root; annotations, relative to the repository.
-    local root
-    if root=$(RUSTUP_TOOLCHAIN=$(jq -r .tool.toolchain "$report") RUSTUP_AUTO_INSTALL=0 \
-        cargo locate-project --workspace --message-format plain 2>/dev/null); then
-        root=$(realpath "$(dirname "$root")")
-    else
-        root=
-    fi
     local jq_args=(-r -L "$action_dir/action" --arg repo "$repo" --arg root "$root")
-    jq "${jq_args[@]}" --argjson max "$max_annotations" \
-        'include "report"; annotations($repo; $root; $max)' "$report"
-    jq "${jq_args[@]}" --argjson max "$max_summary_rows" \
-        'include "report"; summary($repo; $root; $max)' "$report" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
+    jq "${jq_args[@]}" --argjson limit "$max_annotations" \
+        'include "report"; annotations($repo; $root; $limit)' "$report"
+    jq "${jq_args[@]}" --argjson limit "$max_summary_rows" \
+        'include "report"; summary($repo; $root; $limit)' "$report" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
     return "$status"
 }
 
