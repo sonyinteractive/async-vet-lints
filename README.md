@@ -145,9 +145,10 @@ report to stdout, and `--report-file PATH` writes it to a file as well. See the
 
 #### GitHub Actions
 
-This repository is also a GitHub Action. It builds `cargo-async-vet` from the same release and
-caches it with the lint and Dylint's driver (about 50 MB). It annotates up to 10 errors and 10
-warnings, lists up to 100 findings in the job summary, and shows them all in the step's log:
+This repository is also a GitHub Action. It builds `cargo-async-vet` from the same release, and
+the lint and Dylint's driver, into `~/.cache/async-vet-action` (about 50 MB). It annotates up to 10
+errors and 10 warnings, lists up to 100 findings in the job summary, and shows them all in the
+step's log:
 
 ```yaml
 jobs:
@@ -173,14 +174,27 @@ jobs:
 | `fail-on` | `never` | `any` fails the step when there are findings. Errors and incomplete checks always fail it. |
 | `warn`, `allow` | | async-vet lints for `-W` and `-A`, separated by spaces. |
 | `relax-warnings-policy`, `locked` | `false` | `--relax-warnings-policy`, `--locked`. |
-| `cache` | `true` | Keep the tool, the lint and the driver in `~/.cache/async-vet-action` and in GitHub's cache. With `false`, they are built in the job's temporary directory. |
+| `cache` | `true` | Keep the tool, the lint and the driver in `~/.cache/async-vet-action`, for later runs on the same runner or an `actions/cache` step. With `false`, they are built in the job's temporary directory. |
 
 The outputs are `status` (`passed`, `violations`, or `error`), `findings`, the number of findings,
 and `report`, the path of the JSON report. If the Action fails before the check writes a report,
-for example on an invalid input, they are `error`, 0, and empty. The Action runs on x86_64 Linux runners with rustup,
-as GitHub's Ubuntu runners are. It installs the pinned nightly in each run, and the first run takes
-a few minutes longer to build the rest. It builds the code it checks, so don't run it on
-`pull_request_target`.
+for example on an invalid input, they are `error`, 0, and empty. The Action runs on x86_64 Linux
+runners with rustup, as GitHub's Ubuntu runners are. It builds the code it checks, so don't run it
+on `pull_request_target`.
+
+The Action uses no other actions. On a fresh runner, it installs the pinned nightly and takes a few
+minutes to build the tool, the lint, and the driver. To reuse them in later runs, cache the
+directory before the Action, if your organization allows `actions/cache`:
+
+```yaml
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/async-vet-action
+          key: async-vet-${{ runner.os }}-${{ runner.arch }}-v0.3.1
+```
+
+`actions/cache` saves the directory at the end of a job that succeeds, so a run that fails on
+findings doesn't save it.
 
 ### With `cargo dylint`
 

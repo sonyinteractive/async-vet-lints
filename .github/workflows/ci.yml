@@ -33,16 +33,7 @@ jobs:
             -c rustc-dev -c llvm-tools-preview -c rust-src -c rustfmt -c clippy
           rustup toolchain install 1.98.0 --profile minimal
 
-      - id: dylint-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/bin/cargo-dylint
-            ~/.cargo/bin/dylint-link
-          key: dylint-6.4.0-${{ runner.os }}-${{ runner.arch }}
-
       - name: Install Dylint
-        if: steps.dylint-cache.outputs.cache-hit != 'true'
         run: |
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=cc \
             cargo +1.98.0 install cargo-dylint dylint-link --version 6.4.0 --locked
