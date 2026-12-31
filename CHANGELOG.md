@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.1 (unreleased)
+## 0.3.1
 
 ### Added
 
@@ -17,6 +17,9 @@
 - The README's quick start checks the example crate from outside the clone. Inside it, the
   repository's Cargo configuration made the check fail without `dylint-link`.
 - The `cargo-async-vet` README installs with `cargo +1.98.0`, which it needs.
+- The `cargo-async-vet` README lists known limitations: Linux only, `build.target` in the Cargo
+  configuration breaking setup, rustup older than 1.28.1 downloading toolchains offline, and
+  `#[expect]` in workspace members that aren't checked.
 
 ## 0.3.0
 

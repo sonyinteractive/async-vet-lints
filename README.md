@@ -77,8 +77,9 @@ warning: Async context `async block in main` transitively calls `tokio::runtime:
   `#[tracing::instrument]` bodies land on your lines, not on the attribute.
 - **Low noise by default.** `std::sync::Mutex` locks have their own opt-in lint, and in-memory
   I/O, such as writing to a `Vec<u8>`, is not flagged.
-- **Fits your workflow.** `#[allow]` and `#[expect]` work as for any lint, `cargo async-vet
-  --fail-on any` fails CI, and `async_vet.toml` adds your own sinks and offloading helpers.
+- **Fits your workflow.** `#[allow]` and `#[expect]` work as for any lint in the checked
+  packages, `cargo async-vet --fail-on any` fails CI, and `async_vet.toml` adds your own sinks and
+  offloading helpers.
 
 ## Lints
 
@@ -111,15 +112,16 @@ cargo async-vet --workspace --all-targets
 
 The first run installs `nightly-2026-08-20` with `rustc-dev` through rustup, without changing your
 default toolchain, and builds the lint and Dylint's driver into `~/.cache/async-vet`. That takes a
-few minutes; later runs reuse it. Your project must build on the pinned nightly. Tested on
-x86_64 Linux.
+few minutes; later runs reuse it. Your project must build on the pinned nightly. It runs on Linux
+only for now, and is tested on x86_64; see the
+[known limitations](cargo-async-vet/README.md#known-limitations).
 
 **3. Check the setup.** The example crate in this repository reports 6 warnings. Run the check
 from outside the clone: inside it, the repository's Cargo configuration for developing the lint
 applies, and it links with `dylint-link`.
 
 ```bash
-git clone --branch v0.3.0 https://github.com/sonyinteractive/async-vet-lints
+git clone --branch v0.3.1 https://github.com/sonyinteractive/async-vet-lints
 cargo async-vet --manifest-path async-vet-lints/examples/standalone/Cargo.toml --all-targets --locked
 ```
 
@@ -139,8 +141,8 @@ cargo async-vet --workspace --all-targets --locked --fail-on any -W async_vet_st
 The exit status is 0 when the check passed, 1 when a finding fails `--fail-on any`, and 2 when
 the check could not run or did not finish, so a broken setup never passes. If the project denies
 warnings, with `-D warnings` in `RUSTFLAGS` or in `[lints]`, findings are compiler errors and the
-check exits 2; add `--relax-warnings-policy` to keep them warnings. `--format json` writes a
-report to stdout, and `--report-file PATH` writes it to a file as well. See the
+check exits 2; add `--relax-warnings-policy` to keep them warnings. `--format json` writes a JSON
+report to stdout, and `--report-file PATH` writes it to a file, with either format. See the
 [`cargo-async-vet` README](cargo-async-vet/README.md) for every option and the report format.
 
 #### GitHub Actions
@@ -179,8 +181,8 @@ jobs:
 The outputs are `status` (`passed`, `violations`, or `error`), `findings`, the number of findings,
 and `report`, the path of the JSON report. If the Action fails before the check writes a report,
 for example on an invalid input, they are `error`, 0, and empty. The Action runs on x86_64 Linux
-runners with rustup, as GitHub's Ubuntu runners are. It builds the code it checks, so don't run it
-on `pull_request_target`.
+runners with rustup and `jq`, as GitHub's Ubuntu runners are. It builds the code it checks, so
+don't run it on `pull_request_target`.
 
 The Action uses no other actions. On a fresh runner, it installs the pinned nightly and takes a few
 minutes to build the tool, the lint, and the driver. To reuse them in later runs, cache the
@@ -213,7 +215,7 @@ Then run the library from Git:
 
 ```bash
 cargo +nightly-2026-08-20 dylint \
-  --git https://github.com/sonyinteractive/async-vet-lints --tag v0.3.0 --pattern . \
+  --git https://github.com/sonyinteractive/async-vet-lints --tag v0.3.1 --pattern . \
   --workspace
 ```
 
@@ -222,7 +224,7 @@ Or declare it once in the workspace `Cargo.toml`:
 ```toml
 [workspace.metadata.dylint]
 libraries = [
-    { git = "https://github.com/sonyinteractive/async-vet-lints", tag = "v0.3.0", pattern = "." },
+    { git = "https://github.com/sonyinteractive/async-vet-lints", tag = "v0.3.1", pattern = "." },
 ]
 ```
 
@@ -269,6 +271,10 @@ async fn load_startup_config() {
     // ...
 }
 ```
+
+With `cargo async-vet`, an `#[expect]` in a workspace member that isn't checked itself, only built
+for a checked package, is unfulfilled; see the
+[known limitations](cargo-async-vet/README.md#known-limitations).
 
 <details>
 <summary><b>Keeping builds without Dylint quiet</b></summary>
