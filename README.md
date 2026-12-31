@@ -114,12 +114,13 @@ default toolchain, and builds the lint and Dylint's driver into `~/.cache/async-
 few minutes; later runs reuse it. Your project must build on the pinned nightly. Tested on
 x86_64 Linux.
 
-**3. Check the setup.** The example crate in this repository reports 6 warnings:
+**3. Check the setup.** The example crate in this repository reports 6 warnings. Run the check
+from outside the clone: inside it, the repository's Cargo configuration for developing the lint
+applies, and it links with `dylint-link`.
 
 ```bash
 git clone --branch v0.3.0 https://github.com/sonyinteractive/async-vet-lints
-cd async-vet-lints/examples/standalone
-cargo async-vet --all-targets
+cargo async-vet --manifest-path async-vet-lints/examples/standalone/Cargo.toml --all-targets --locked
 ```
 
 A run without findings is not proof that nothing blocks; see
