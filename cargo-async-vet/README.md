@@ -10,9 +10,9 @@ cargo +1.98.0 install cargo-async-vet --locked
 cargo async-vet --workspace --all-targets
 ```
 
-`cargo-async-vet` needs Rust 1.98 to install, rustup, and a C linker (`cc`). It is tested on x86_64
-Linux. An install with `--git` or from a checkout needs symbolic links, which Git makes on Linux
-and macOS.
+`cargo-async-vet` needs Rust 1.98 to install, rustup, and a C linker (`cc`). It runs on Linux
+only for now, and is tested on x86_64; see the [known limitations](#known-limitations). An install
+with `--git` or from a checkout needs Git to make symbolic links, as it does on Linux.
 
 ## First run
 
@@ -29,7 +29,8 @@ This takes a few minutes and needs crates.io. Later runs reuse it. The lint and 
 `cargo async-vet setup` does the same ahead of time, for example in a CI image. Your project must
 build on the pinned nightly.
 
-The check's build output goes to `target/dylint/`, shared with manual `cargo dylint` runs.
+The check's build output goes to `dylint/` in Cargo's target directory, shared with manual
+`cargo dylint` runs.
 `Cargo.lock` changes only as it would in `cargo check`; pass `--locked` to forbid that.
 
 ## Use
@@ -54,7 +55,7 @@ cargo async-vet doctor                    # what is installed, and the workspace
 | `--report-file PATH` | Also write the JSON report to `PATH`, whatever the format. The diagnostics still go to stderr. If the file can't be written, the check fails with an error of kind `report`. |
 | `-W LINT`, `-A LINT` | Warn on or allow one of the async-vet lints, such as `-W async_vet_std_lock`. |
 | `--relax-warnings-policy` | Undo a command-line `-D warnings` (from `RUSTFLAGS` or `[lints]`) for this check, so findings stay warnings. |
-| `--locked`, `--frozen`, `--offline` | As in Cargo. With `--offline` or `--frozen`, the toolchain and Dylint's driver aren't installed; the lint can still be built from Cargo's local cache. Anything else missing is an error. |
+| `--locked`, `--frozen`, `--offline` | As in Cargo. With `--offline` or `--frozen`, the toolchain and Dylint's driver aren't installed; the lint can still be built from Cargo's local cache. Anything else missing is an error. Rustup older than 1.28.1 can still download a toolchain; see the [known limitations](#known-limitations). |
 
 Cargo decides what the selection means, and the packages whose targets it checks are the ones
 analyzed. A member built only because a checked package depends on it, as a library-only member is
@@ -134,7 +135,7 @@ with only the first of its six findings:
   "status": "violations",
   "complete": true,
   "fail_on": "any",
-  "tool": {"cargo_async_vet": "0.3.0", "lint": "0.3.0", "bundle": "…", "dylint": "6.4.0", "toolchain": "nightly-2026-08-20"},
+  "tool": {"cargo_async_vet": "0.3.1", "lint": "0.3.1", "bundle": "…", "dylint": "6.4.0", "toolchain": "nightly-2026-08-20"},
   "summary": {"findings": 6, "by_rule": {"async_vet_may_block": 6}, "packages": 1, "units": 2, "units_from_cache": 0, "other_compiler_warnings": 0},
   "findings": [
     {
@@ -170,10 +171,31 @@ with only the first of its six findings:
 - `paths` lists every path the diagnostic shows, the first one included.
 - A finding a library's normal and test builds both report appears once, with both in `targets`.
 - `errors` explains `status: "error"`, with a `kind`: `arguments`, `setup`, `compiler`, `cargo`,
-  `dylint`, `incomplete`, or `report`, when the `--report-file` couldn't be written. A `cargo` error is Cargo rejecting the selection, with its message, or
-  Cargo failing without a compiler error, such as in a build script; that is described only in
-  Cargo's output on stderr.
+  `dylint`, `incomplete`, or `report`, when the `--report-file` couldn't be written. A `cargo`
+  error is Cargo rejecting the selection, with its message, or Cargo failing without a compiler
+  error, such as in a build script; that is described only in Cargo's output on stderr.
 - `fail_on` is `null` when the arguments couldn't be read.
+
+## Known limitations
+
+- **Linux only.** On other systems, `doctor` reports that the host isn't supported, but `setup`
+  and checks don't stop early and may fail later, while building.
+- **`build.target` in the global Cargo configuration breaks setup**, even when it names the host:
+  Cargo puts Dylint's driver where Dylint 6.4.0 doesn't look for it, and setup fails with
+  `Could not copy …/target/debug/dylint_driver-…`. Remove the setting from
+  `$CARGO_HOME/config.toml` (`~/.cargo/config.toml` by default), run `cargo async-vet setup`, and
+  restore it. Checks work with it as long as the driver doesn't need to be built again.
+- **Rustup older than 1.28.1 can download a toolchain** with `--offline`, `--frozen`, `doctor`,
+  and `setup --offline`: it ignores `RUSTUP_AUTO_INSTALL=0`, so a query in a project whose
+  `rust-toolchain.toml` names a missing toolchain installs it. Use rustup 1.28.1 or later to
+  avoid downloads; check with `rustup --version` outside such a project, since the query itself
+  can start the download.
+- **`#[expect]` in a member that isn't checked.** A workspace member that is built only because a
+  checked package depends on it isn't analyzed, such as a member library that `server` uses in
+  `cargo async-vet -p server`. An `#[expect(async_vet_may_block)]` there is unfulfilled, and if
+  the project denies warnings, the check exits 2. Check that member too, for example with
+  `--workspace --all-targets`, or use `#[allow]` in it. `--relax-warnings-policy` helps when
+  `-D warnings` comes from the command line or `[lints]`.
 
 ## License
 

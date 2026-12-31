@@ -9,7 +9,7 @@ LL |     read_settings().len()
    = note: async-vet-protocol: {"v":1,"kind":"finding","crate":"protocol","test":false,"lint":"async_vet_may_block","root":"reported::{closure#0}","async_context":"reported","paths":[{"caller":"read_settings","operation":"std::fs::read_to_string","span":{"file":"$DIR/protocol.rs","lo":[14,5],"hi":[14,20]},"operation_span":{"file":"$DIR/protocol.rs","lo":[10,5],"hi":[10,45]},"chain":["reported","read_settings","std::fs::read_to_string"]}]}
    = note: `#[warn(async_vet_may_block)]` on by default
 
-note: async-vet-protocol: {"v":1,"kind":"unit","crate":"protocol","crate_types":["bin"],"test":false,"lint_version":"0.3.0","config":{"path":"$DIR/async_vet.toml","sha256":"752bb18acdcc97617e7bc1fe97d17c5465c6340f5ebdb30ad6c7c4e5543f21c4"},"summaries":false,"active":{"async_vet_may_block":1,"async_vet_may_panic":0,"async_vet_std_lock":0}}
+note: async-vet-protocol: {"v":1,"kind":"unit","crate":"protocol","crate_types":["bin"],"test":false,"lint_version":"0.3.1","config":{"path":"$DIR/async_vet.toml","sha256":"752bb18acdcc97617e7bc1fe97d17c5465c6340f5ebdb30ad6c7c4e5543f21c4"},"summaries":false,"active":{"async_vet_may_block":1,"async_vet_may_panic":0,"async_vet_std_lock":0}}
 
 warning: 1 warning emitted
 
